@@ -113,6 +113,36 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
   // techo de luces tenue
   const roofL=new THREE.Mesh(new THREE.BoxGeometry(W*2,0.4,2),new THREE.MeshBasicMaterial({color:0x66aaff,transparent:true,opacity:0.6}));
   for(const z of[-64,-42,-21,0,21,42,64]){const r=roofL.clone();r.position.set(0,H-0.2,z);scene.add(r);}
+  // paneles luminosos alrededor del campo, con marcadores de zona
+  for(const side of[-1,1]){
+    const rail=new THREE.Mesh(new THREE.BoxGeometry(0.35,1.4,L*1.45),new THREE.MeshBasicMaterial({color:side<0?0x247bff:0xff9838,transparent:true,opacity:0.78}));
+    rail.position.set(side*(W-1.2),1.0,0);scene.add(rail);
+    for(let k=-3;k<=3;k++){
+      const placard=new THREE.Mesh(new THREE.BoxGeometry(0.55,2.2,13),new THREE.MeshBasicMaterial({color:(k+side)%2?0x14264b:0x1c315c}));
+      placard.position.set(side*(W-1.0),2.1,k*22);scene.add(placard);
+      const stripe=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.16,10),new THREE.MeshBasicMaterial({color:k%2?0x43c7ff:0xffd45c}));
+      stripe.position.set(side*(W-0.65),2.1,k*22);scene.add(stripe);
+    }
+  }
+  // dos pantallas grandes de estadio, con marca propia
+  const boardCanvas=document.createElement('canvas');boardCanvas.width=512;boardCanvas.height=160;
+  const bctx=boardCanvas.getContext('2d');
+  const grad=bctx.createLinearGradient(0,0,512,160);grad.addColorStop(0,'#112b62');grad.addColorStop(0.5,'#101828');grad.addColorStop(1,'#5b2a14');
+  bctx.fillStyle=grad;bctx.fillRect(0,0,512,160);bctx.strokeStyle='#69cfff';bctx.lineWidth=7;bctx.strokeRect(5,5,502,150);
+  bctx.textAlign='center';bctx.fillStyle='#fff';bctx.font='bold 54px Arial';bctx.fillText('TURBO ARENA',256,78);
+  bctx.fillStyle='#8eeaff';bctx.font='bold 20px Arial';bctx.fillText('ACELERÁ · SALTÁ · HACÉ EL GOL',256,122);
+  const boardTex=new THREE.CanvasTexture(boardCanvas);
+  for(const endSide of[-1,1]){
+    const board=new THREE.Mesh(new THREE.PlaneGeometry(24,7.5),new THREE.MeshBasicMaterial({map:boardTex,side:THREE.DoubleSide}));
+    board.position.set(0,30,endSide*(L+GD+13));scene.add(board);
+    const base=new THREE.Mesh(new THREE.BoxGeometry(25,0.8,1),new THREE.MeshBasicMaterial({color:0x18243d}));base.position.set(0,25.5,endSide*(L+GD+13));scene.add(base);
+  }
+  // balizas luminosas en los cuatro vértices y líneas de zona
+  for(const sx of[-1,1])for(const sz of[-1,1]){
+    const beacon=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.75,5,10),new THREE.MeshBasicMaterial({color:sx===sz?0x39aaff:0xffa23d}));
+    beacon.position.set(sx*(W-2),2.5,sz*(L-2));scene.add(beacon);
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(0.85,10,8),new THREE.MeshBasicMaterial({color:sx===sz?0x77dfff:0xffd477}));cap.position.set(sx*(W-2),5.2,sz*(L-2));scene.add(cap);
+  }
   scene.fog=new THREE.Fog(0x0a1230,160,420);camera.far=800;camera.updateProjectionMatrix();
 })();
 // ball
@@ -130,13 +160,40 @@ const cars=[];
 const MODELS=[{w:2,h:0.7,l:3.6,wing:1},{w:2.2,h:0.5,l:4,wing:0,stripe:0xffffff},{w:2.2,h:0.95,l:3.4,wing:1},{w:1.8,h:0.55,l:4.2,wing:1,stripe:0xffffff},{w:2.3,h:1.1,l:3.2,wing:0,stripe:0xffd024},{w:2.4,h:0.8,l:3.8,wing:1,stripe:0x111111}];
 function makeCar(team,human,role,color,model=0){
   const g=new THREE.Group();const M=MODELS[model]||MODELS[0];
-  const body=new THREE.Mesh(new THREE.BoxGeometry(M.w,M.h,M.l),new THREE.MeshLambertMaterial({color}));body.position.y=-0.1;g.add(body);
+  const paint=new THREE.MeshLambertMaterial({color});
+  const dark=new THREE.MeshLambertMaterial({color:0x151a27});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(M.w,M.h,M.l),paint);body.position.y=-0.1;g.add(body);
+  // carrocería con capó, paragolpes, faldones y difusor trasero
+  const hood=new THREE.Mesh(new THREE.BoxGeometry(M.w*0.78,0.12,M.l*0.34),paint);hood.position.set(0,M.h*0.36,M.l*0.28);g.add(hood);
+  const frontB=new THREE.Mesh(new THREE.BoxGeometry(M.w*1.08,0.27,0.32),dark);frontB.position.set(0,-0.29,M.l*0.48);g.add(frontB);
+  const rearB=new THREE.Mesh(new THREE.BoxGeometry(M.w*1.08,0.3,0.34),dark);rearB.position.set(0,-0.27,-M.l*0.49);g.add(rearB);
+  for(const sx of[-1,1]){const skirt=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.22,M.l*0.58),dark);skirt.position.set(sx*M.w*0.48,-0.32,0);g.add(skirt);}
   const cab=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.6,1.7),new THREE.MeshLambertMaterial({color:0x111522}));cab.position.set(0,0.5,-0.2);g.add(cab);
-  if(M.stripe!=null){const st=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.04,M.l*0.98),new THREE.MeshBasicMaterial({color:M.stripe}));st.position.y=-0.1+M.h/2+0.03;g.add(st);}
-  const wing=new THREE.Mesh(new THREE.BoxGeometry(2,0.1,0.6),new THREE.MeshLambertMaterial({color:0x222}));wing.position.set(0,0.7,-1.7);if(M.wing)g.add(wing);
-  const wm=new THREE.MeshLambertMaterial({color:0x111111});
-  for(const[x,z]of[[-1.05,1.2],[1.05,1.2],[-1.05,-1.2],[1.05,-1.2]]){const w=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,0.4,10),wm);w.rotation.z=Math.PI/2;w.position.set(x,-0.4,z);g.add(w);}
-  const fl=new THREE.Mesh(new THREE.ConeGeometry(0.4,2.2,8),new THREE.MeshBasicMaterial({color:0xffaa22,transparent:true,opacity:0.9}));fl.rotation.x=-Math.PI/2;fl.position.set(0,-0.05,-2.8);fl.visible=false;g.add(fl);
+  // cristal delantero y techo con brillo distintivo
+  const glass=new THREE.Mesh(new THREE.BoxGeometry(1.28,0.08,0.72),new THREE.MeshBasicMaterial({color:0x78dfff,transparent:true,opacity:0.72}));glass.position.set(0,0.81,0.32);glass.rotation.x=-0.14;g.add(glass);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(1.18,0.12,0.72),paint);roof.position.set(0,0.86,-0.23);g.add(roof);
+  const accent=M.stripe==null?(team===0?0x65caff:0xffc36b):M.stripe;
+  const stripeMat=new THREE.MeshBasicMaterial({color:accent});
+  for(const sx of[-1,1]){const stripe=new THREE.Mesh(new THREE.BoxGeometry(0.11,0.035,M.l*0.78),stripeMat);stripe.position.set(sx*0.28,M.h*0.48-0.06,0);g.add(stripe);}
+  // faros blancos/azules, pilotos rojos y tomas de aire
+  for(const sx of[-1,1]){
+    const lamp=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.18,0.08),new THREE.MeshBasicMaterial({color:0x9eeaff}));lamp.position.set(sx*M.w*0.34,0.03,M.l*0.5+0.04);g.add(lamp);
+    const tail=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.14,0.08),new THREE.MeshBasicMaterial({color:0xff3249}));tail.position.set(sx*M.w*0.34,0.02,-M.l*0.5-0.04);g.add(tail);
+    const intake=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.16,0.22),dark);intake.position.set(sx*0.72,0.16,M.l*0.18);g.add(intake);
+  }
+  const wing=new THREE.Mesh(new THREE.BoxGeometry(2,0.12,0.62),dark);wing.position.set(0,0.7,-1.7);if(M.wing)g.add(wing);
+  if(M.wing){for(const sx of[-0.65,0.65]){const sup=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.42,0.12),dark);sup.position.set(sx,0.48,-1.7);g.add(sup);}}
+  // neumáticos con llantas y tuercas, no solo cilindros negros
+  const wm=new THREE.MeshLambertMaterial({color:0x111318}),hub=new THREE.MeshLambertMaterial({color:accent});
+  for(const[x,z]of[[-1.05,1.2],[1.05,1.2],[-1.05,-1.2],[1.05,-1.2]]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,0.4,14),wm);w.rotation.z=Math.PI/2;w.position.set(x,-0.4,z);g.add(w);
+    const h=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.43,12),hub);h.rotation.z=Math.PI/2;h.position.set(x,-0.4,z);g.add(h);
+    const bolt=new THREE.Mesh(new THREE.SphereGeometry(0.06,6,5),new THREE.MeshBasicMaterial({color:0xffffff}));bolt.position.set(x+(x>0?0.23:-0.23),-0.4,z);g.add(bolt);
+  }
+  // luz baja bajo el chasis y dos tubos de escape
+  const under=new THREE.Mesh(new THREE.BoxGeometry(M.w*0.78,0.035,M.l*0.62),new THREE.MeshBasicMaterial({color:accent,transparent:true,opacity:0.55}));under.position.y=-0.46;g.add(under);
+  for(const sx of[-0.55,0.55]){const pipe=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.16,0.35,8),dark);pipe.rotation.x=Math.PI/2;pipe.position.set(sx,-0.27,-M.l*0.53);g.add(pipe);}
+  const fl=new THREE.Mesh(new THREE.ConeGeometry(0.4,2.2,8),new THREE.MeshBasicMaterial({color:accent,transparent:true,opacity:0.9}));fl.rotation.x=-Math.PI/2;fl.position.set(0,-0.05,-2.8);fl.visible=false;g.add(fl);
   scene.add(g);
   return {team,human,role,g,fl,p:new THREE.Vector3(),v:new THREE.Vector3(),yaw:0,pitch:0,roll:0,wall:null,wallUp:new THREE.Vector3(0,1,0),wallForward:new THREE.Vector3(0,0,1),boost:33,ground:true,jumps:0,jt:0,flip:0,fdx:0,fdz:0,dead:0,color,
     in:{x:0,y:0,jump:false,boost:false,drift:false,roll:0},jprev:false,stats:{g:0,s:0,sv:0,d:0,a:0,pts:0,t:0},fAge:99,sp:new THREE.Vector3()};
