@@ -220,7 +220,7 @@ function spawnPos(c,i,n){
   const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-10,10]:[-14,0,14];
   c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?58:i===1?52:56));
   if(n===3)c.p.z=s*(i===1?64:50);
-  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.wallUp.set(0,1,0);c.ground=true;c.jumps=0;c.flip=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;
+  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.wallUp.set(0,1,0);c.ground=true;c.jumps=0;c.flip=0;c.flipResetLock=false;c.fAge=99;c.lastJumpTap=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;
 }
 function newMatch(){
   cars.forEach(c=>scene.remove(c.g));cars.length=0;
@@ -450,7 +450,7 @@ function stepCar(c,dt){
     c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=0.7;
     c.pitch*=Math.exp(-14*dt);c.roll*=Math.exp(-14*dt);c.flip=0;
     c.jumps=1;c.jt=0;
-    if(jp){c.v.y=11;c.ground=false;c.p.y=0.75;c.jt=0;if(c.human)sfxWhoosh(350,0.18,0.14);}
+    if(jp){c.v.y=11;c.ground=false;c.p.y=0.75;c.jt=0;c.lastJumpTap=performance.now();if(c.human)sfxWhoosh(350,0.18,0.14);}
   }else{
     c.jt+=dt;
     c.v.y-=G*dt;
@@ -484,6 +484,9 @@ function stepCar(c,dt){
     c.p.addScaledVector(c.v,dt);
     if(c.p.y<=0.7){if(c.human&&c.v.y<-6)sfxThud(Math.min(1,-c.v.y/25)*0.6);
       if(c.fAge<0.75&&c.fAge>0.05&&c.v.y<-3&&Math.hypot(c.v.x,c.v.z)>6&&c.wall===null){const ff=Math.sin(c.yaw),fg=Math.cos(c.yaw);const sg=(c.v.x*ff+c.v.z*fg)>=0?1:-1;c.v.x+=ff*sg*13;c.v.z+=fg*sg*13;award(c,'WAVE DASH',20);if(c.human){sfxWhoosh(1100,0.25,0.2);rumble(150,0.3,0.6);}}
+      // Simplified recovery: a poor angle loses speed, drift makes it more forgiving.
+      const upright=Math.cos(c.pitch)*Math.cos(c.roll);
+      if(upright<0.65){const keep=i.drift?0.86:0.70;c.v.x*=keep;c.v.z*=keep;}
       c.fAge=99;c.flipResetLock=false;c.p.y=0.7;c.v.y=0;c.ground=true;c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
     if(c.p.y>H-1){c.p.y=H-1;c.v.y=Math.min(0,c.v.y);}
   }
