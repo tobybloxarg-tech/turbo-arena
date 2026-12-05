@@ -535,6 +535,8 @@ function botAI(c,dt){
       if(q.z*own>L-30&&Math.abs(q.x)<GW+8){danger=true;if(!threat||q.z*own>threat.z*own)threat=q;}
     }
     c.rank=rank;c.tBoost=false;c.attack=false;c.demo=false;
+    const nowMs=performance.now();
+    if(c.demoTarget&&(c.demoTarget.dead>0||c.demoTarget.team===c.team||nowMs>(c.demoUntil||0)||Math.hypot(c.demoTarget.p.x-c.p.x,c.demoTarget.p.z-c.p.z)>48))c.demoTarget=null;
     const q=pickIntercept(c,d);
     let tx,tz,sx,sz;
     const offense=()=>{
@@ -583,8 +585,19 @@ function botAI(c,dt){
       tx=ball.p.x+side*(BR+5);tz=ball.p.z+own*(BR+5);
       c.attack=false;c.tBoost=sp<25&&c.boost>8;
     }
+    // Los bots de mayor nivel pueden intentar una demolición, pero abandonan si hay peligro en su arco.
+    if(!danger&&!c.demoTarget&&d.demo>0&&c.boost>16&&rank>0&&Math.random()<d.demo*0.22){
+      let target=null,td=42;
+      for(const enemy of cars){if(enemy.team===c.team||enemy.dead>0)continue;const ed=Math.hypot(enemy.p.x-c.p.x,enemy.p.z-c.p.z);if(ed<td){td=ed;target=enemy;}}
+      if(target){c.demoTarget=target;c.demoUntil=nowMs+1700+Math.random()*1200;}
+    }
+    if(!danger&&c.demoTarget){
+      const target=c.demoTarget,lead=0.22;
+      tx=target.p.x+target.v.x*lead;tz=target.p.z+target.v.z*lead;
+      c.demo=true;c.attack=false;c.tBoost=true;
+    }
     // Buscar recarga sólo si no hay peligro inmediato ni una jugada de ataque cercana.
-    if(!danger&&c.boost<28&&(rank>0||hdist>30)){
+    if(!c.demo&&!danger&&c.boost<28&&(rank>0||hdist>30)){
       let bd=1e9,bp=null;
       for(const p of pads){if(p.t>0)continue;const dd=Math.hypot(p.x-c.p.x,p.z-c.p.z)-(p.big?10:0);if(dd<bd){bd=dd;bp=p;}}
       if(bp&&bd<48){tx=bp.x;tz=bp.z;c.attack=false;c.tBoost=false;}
@@ -616,6 +629,16 @@ function botAI(c,dt){
     }
   }else{
     i.drift=false;
+    if(c.wall){
+      const toTarget=tv.copy(new THREE.Vector3(c.tx-c.p.x,0,c.tz-c.p.z)).projectOnPlane(c.wallUp);
+      const forward=c.wallForward.clone().projectOnPlane(c.wallUp).normalize();
+      let angle=0;if(toTarget.lengthSq()>0.5){toTarget.normalize();angle=Math.atan2(new THREE.Vector3().crossVectors(forward,toTarget).dot(c.wallUp),forward.dot(toTarget));}
+      i.x=clampN(-angle*2.2,-1,1);i.y=clampN(tdist/8,0.35,1);
+      i.boost=c.boost>5&&tdist>8;
+      if(c.attack&&hdist<6&&ball.p.y>4){i.jump=true;i.y=1;c.aerial=true;}
+      else c.aerial=false;
+      return;
+    }
     i.x=clampN(-da*2,-1,1);
     const pw=c.pitch-2*Math.PI*Math.round(c.pitch/(2*Math.PI));
     if(c.aerial){
@@ -728,13 +751,13 @@ function stepCar(c,dt){
   // Attach to vertical walls at speed; jump detaches, roof connects from the wall.
   const inGoalX=Math.abs(c.p.x)<GW-1.2;
   c.wallCool=Math.max(0,(c.wallCool||0)-dt);
-  if(c.human&&!c.wall&&c.wallCool<=0&&c.dead<=0&&c.v.length()>9&&state!=='goal'){
+  if(!c.wall&&c.wallCool<=0&&c.dead<=0&&c.v.length()>9&&state!=='goal'){
     if(c.p.x>W-2&&c.v.x>3)attachWall(c,'x+');
     else if(c.p.x<-W+2&&c.v.x<-3)attachWall(c,'x-');
     else if(c.p.z>L-2&&c.v.z>3&&!inGoalX)attachWall(c,'z+');
     else if(c.p.z<-L+2&&c.v.z<-3&&!inGoalX)attachWall(c,'z-');
   }
-  if(c.human&&!c.wall&&c.wallCool<=0&&c.p.y>H-1.35&&c.v.length()>10&&!c.ground)attachWall(c,'roof');
+  if(!c.wall&&c.wallCool<=0&&c.p.y>H-1.35&&c.v.length()>10&&!c.ground)attachWall(c,'roof');
   const zl=inGoalX?L+GD-1.5:L-1.5;
   if(c.p.z>zl){c.p.z=zl;if(c.v.z>0)c.v.z*=-0.2;}if(c.p.z<-zl){c.p.z=-zl;if(c.v.z<0)c.v.z*=-0.2;}
   if(Math.abs(c.p.z)>L-1.5&&inGoalX==false){}
@@ -861,8 +884,10 @@ function carCar(){
       tv.divideScalar(d);
       const push=(3-d)/2;A.p.addScaledVector(tv,-push);B.p.addScaledVector(tv,push);
       if(A.team!==B.team){
-        const sa=A.v.length(),sb=B.v.length();
-        if(sa>38&&sa>sb){demo(B,A);}else if(sb>38&&sb>sa){demo(A,B);}
+        const closingA=A.v.x*tv.x+A.v.z*tv.z,closingB=-(B.v.x*tv.x+B.v.z*tv.z);
+        const speedA=Math.hypot(A.v.x,A.v.z),speedB=Math.hypot(B.v.x,B.v.z);
+        const hitA=speedA>=40&&closingA>=30,hitB=speedB>=40&&closingB>=30;
+        if(hitA)demo(B,A);if(hitB)demo(A,B);
       }
       const rv=tv2.copy(B.v).sub(A.v).dot(tv);
       if(rv<0){A.v.addScaledVector(tv,rv*0.5);B.v.addScaledVector(tv,-rv*0.5);}
