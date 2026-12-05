@@ -186,17 +186,55 @@ st.addEventListener('pointerup',endS);st.addEventListener('pointercancel',endS);
 function hold(id,f){const b=$(id);b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);f(true);audioInit();});const u=()=>f(false);b.addEventListener('pointerup',u);b.addEventListener('pointercancel',u);}
 hold('bj',v=>tb.j=v);hold('bb',v=>tb.b=v);hold('bd',v=>tb.d=v);hold('br',v=>tb.r=v?1:0);
 $('bc').addEventListener('pointerdown',()=>{ballCam=!ballCam;});
+// ---------- mando (PS4 / PS5 / Xbox, mapeo estándar)
+// X salta, Círculo turbo, Cuadrado derrape, Triángulo cámara, R2 acelera, L2 frena, L1/R1 giro aéreo, Options pausa
+function getPad(){const l=navigator.getGamepads?navigator.getGamepads():[];for(const g of l){if(g&&g.connected)return g;}return null;}
+const dz=v=>Math.abs(v)<0.15?0:v;
+const padPrev={};
+function padEdge(gp,n){const p=!!(gp.buttons[n]&&gp.buttons[n].pressed);const r=p&&!padPrev[n];padPrev[n]=p;return r;}
 function readHuman(){
   const i=human.in;
   let x=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),y=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
   x+=touchStick.x;y+=touchStick.y;
-  const gp=(navigator.getGamepads&&navigator.getGamepads()[0]);
-  let gj=false,gb=false,gd=false;
-  if(gp){if(Math.abs(gp.axes[0])>0.15)x+=gp.axes[0];y+=(gp.buttons[7]?.value||0)-(gp.buttons[6]?.value||0);gj=gp.buttons[0]?.pressed;gb=gp.buttons[1]?.pressed||gp.buttons[5]?.pressed;gd=gp.buttons[2]?.pressed;}
+  const gp=getPad();
+  let gj=false,gb=false,gd=false,gr=0;
+  if(gp){
+    const bv=n=>gp.buttons[n]?gp.buttons[n].value:0,bp=n=>!!(gp.buttons[n]&&gp.buttons[n].pressed);
+    x+=dz(gp.axes[0]);
+    const air=!human.ground&&!human.wall;
+    y+=bv(7)-bv(6);              // R2 acelera, L2 frena/marcha atrás
+    if(air)y+=-dz(gp.axes[1]);   // en el aire, el stick controla cabeceo
+    gj=bp(0);gb=bp(1);gd=bp(2);
+    gr=(bp(5)?1:0)-(bp(4)?1:0);  // R1 / L1 giro aéreo
+    if(padEdge(gp,3))ballCam=!ballCam;
+    if(padEdge(gp,9)||padEdge(gp,8))showMenu('');
+    if(bp(10)){/* R3 reservado */}
+  }
   i.x=Math.max(-1,Math.min(1,x));i.y=Math.max(-1,Math.min(1,y));
   i.jump=!!(keys.Space||tb.j||gj);i.boost=!!(keys.ShiftLeft||keys.ShiftRight||tb.b||gb);i.drift=!!(keys.ControlLeft||keys.ControlRight||tb.d||gd);
-  i.roll=(keys.KeyE?1:0)-(keys.KeyQ?1:0)+tb.r;
+  i.roll=(keys.KeyE?1:0)-(keys.KeyQ?1:0)+tb.r+gr+(gp&&gd&&!human.ground?0:0);
 }
+// navegación del menú con el mando
+let menuFocus=0,menuPrev={};
+function menuBtns(){return [...document.querySelectorAll('#menu button')].filter(b=>b.offsetParent!==null);}
+function menuPad(){
+  if(state!=='menu')return;const gp=getPad();if(!gp)return;
+  const e=(k,v)=>{const r=v&&!menuPrev[k];menuPrev[k]=v;return r;};
+  const up=e('u',!!(gp.buttons[12]&&gp.buttons[12].pressed)||gp.axes[1]<-0.6);
+  const dn=e('d',!!(gp.buttons[13]&&gp.buttons[13].pressed)||gp.axes[1]>0.6);
+  const lf=e('l',!!(gp.buttons[14]&&gp.buttons[14].pressed)||gp.axes[0]<-0.6);
+  const rt=e('r',!!(gp.buttons[15]&&gp.buttons[15].pressed)||gp.axes[0]>0.6);
+  const ok=e('x',!!(gp.buttons[0]&&gp.buttons[0].pressed));
+  const bk=e('o',!!(gp.buttons[1]&&gp.buttons[1].pressed));
+  const l=menuBtns();if(!l.length)return;
+  if(menuFocus>=l.length)menuFocus=0;
+  if(up||lf)menuFocus=(menuFocus+l.length-1)%l.length;
+  if(dn||rt)menuFocus=(menuFocus+1)%l.length;
+  l.forEach((b,k)=>b.classList.toggle('padf',k===menuFocus));
+  if(ok){audioInit();l[menuFocus].click();menuFocus=0;}
+  if(bk){const back=document.querySelector('#menu .panel:not(.hid) .back');if(back){back.click();menuFocus=0;}}
+}
+addEventListener('gamepadconnected',()=>{if(state==='menu')$('res').textContent='Mando conectado: D-pad o stick para moverte, X para elegir, O para volver';});
 // ---------- bots
 const DIFF=[{spd:0.7,boost:0.4,jump:0.4,react:0.15},{spd:0.88,boost:0.7,jump:0.7,react:0.08},{spd:1,boost:1,jump:1,react:0.03}];
 function botAI(c,dt){
@@ -481,6 +519,7 @@ let last=performance.now();
 function loop(now){
   requestAnimationFrame(loop);
   const dt=Math.min(0.05,(now-last)/1000);last=now;
+  menuPad();
   upd(dt);
   if(human&&state!=='menu')updCam(dt);else{const t=now/5000;if(showCar){showCar.yaw=t*2.2;showCar.g.position.copy(showCar.p);showCar.g.quaternion.copy(carQ(showCar));}camera.position.set(Math.sin(t)*11,3.6,Math.cos(t)*11);camera.lookAt(0,1,0);}
   renderer.render(scene,camera);
