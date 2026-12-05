@@ -1,6 +1,6 @@
 import * as THREE from './three.module.js';
 const $=id=>document.getElementById(id);
-const W=40,L=52,H=20,GW=13,GH=9,GD=10,BR=2,G=30;
+const W=40,L=62,H=20,GW=13,GH=9,GD=10,BR=2,G=30;
 const cfg={diff:1,dur:180,color:0x1e6bff,model:0};
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[0,1,1,2],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
@@ -25,8 +25,8 @@ function menuOffset(){camera.setViewOffset(innerWidth,innerHeight,-innerWidth*(i
 addEventListener('resize',resize);resize();
 scene.add(new THREE.HemisphereLight(0xbcd0ff,0x223344,1.1));
 const sun=new THREE.DirectionalLight(0xffffff,0.9);sun.position.set(30,80,20);scene.add(sun);
-const l1=new THREE.PointLight(0x3377ff,1.2,120);l1.position.set(0,16,-40);scene.add(l1);
-const l2=new THREE.PointLight(0xff8a1e,1.2,120);l2.position.set(0,16,40);scene.add(l2);
+const l1=new THREE.PointLight(0x3377ff,1.2,120);l1.position.set(0,16,-48);scene.add(l1);
+const l2=new THREE.PointLight(0xff8a1e,1.2,120);l2.position.set(0,16,48);scene.add(l2);
 // field texture
 (function(){
   const c=document.createElement('canvas');c.width=512;c.height=700;const g=c.getContext('2d');
@@ -112,7 +112,7 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
   }
   // techo de luces tenue
   const roofL=new THREE.Mesh(new THREE.BoxGeometry(W*2,0.4,2),new THREE.MeshBasicMaterial({color:0x66aaff,transparent:true,opacity:0.6}));
-  for(const z of[-30,-10,10,30]){const r=roofL.clone();r.position.set(0,H-0.2,z);scene.add(r);}
+  for(const z of[-40,-20,0,20,40]){const r=roofL.clone();r.position.set(0,H-0.2,z);scene.add(r);}
   scene.fog=new THREE.Fog(0x0a1230,120,330);camera.far=600;camera.updateProjectionMatrix();
 })();
 // ball
@@ -123,8 +123,8 @@ scene.add(ball.m);
 // boost pads
 const pads=[];
 function addPad(x,z,big){const m=new THREE.Mesh(new THREE.CylinderGeometry(big?2.2:1.2,big?2.2:1.2,big?1.2:0.4,16),new THREE.MeshBasicMaterial({color:0xffcc22}));m.position.set(x,big?0.6:0.2,z);scene.add(m);pads.push({m,x,z,big,t:0});}
-[[-34,-44],[34,-44],[-34,44],[34,44]].forEach(a=>addPad(a[0],a[1],true));
-[[0,-30],[0,30],[-22,0],[22,0],[0,0],[0,-14]].forEach(a=>addPad(a[0],a[1],false));
+[[-34,-54],[34,-54],[-34,54],[34,54]].forEach(a=>addPad(a[0],a[1],true));
+[[0,-36],[0,36],[-22,0],[22,0],[0,0],[0,-18]].forEach(a=>addPad(a[0],a[1],false));
 // ---------- cars
 const cars=[];
 const MODELS=[{w:2,h:0.7,l:3.6,wing:1},{w:2.2,h:0.5,l:4,wing:0,stripe:0xffffff},{w:2.2,h:0.95,l:3.4,wing:1},{w:1.8,h:0.55,l:4.2,wing:1,stripe:0xffffff},{w:2.3,h:1.1,l:3.2,wing:0,stripe:0xffd024},{w:2.4,h:0.8,l:3.8,wing:1,stripe:0x111111}];
@@ -195,8 +195,8 @@ let replayBuffer=[],replayFrames=[],replayClock=0,replayPos=0,goalAfterReplay=[]
 const tv=new THREE.Vector3(),tv2=new THREE.Vector3(),tv3=new THREE.Vector3();
 function spawnPos(c,i,n){
   const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-8,8]:[-10,0,10];
-  c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?34:i===1?30:34-(i%2)*0));
-  if(n===3)c.p.z=s*(i===1?36:30);
+  c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?42:i===1?36:40));
+  if(n===3)c.p.z=s*(i===1?44:36);
   c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.wallUp.set(0,1,0);c.ground=true;c.jumps=0;c.flip=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;
 }
 function newMatch(){
@@ -341,8 +341,8 @@ function stepCar(c,dt){
     if(Math.abs(th)<0.05)vf*=Math.exp(-0.9*dt);
     if(accel){vf+=40*dt;c.boost=Math.max(0,c.boost-33*dt);}
     const max=accel?46:28;vf=Math.max(-20,Math.min(max,vf));
-    vr*=i.drift?Math.exp(-1*dt):Math.exp(-9*dt);
-    const tr=(2.6-Math.abs(vf)/22)*(i.drift?1.5:1);
+    vr*=i.drift?Math.exp(-1.6*dt):Math.exp(-12*dt);
+    const tr=Math.max(2.2,5.2-Math.abs(vf)/14)*(i.drift?1.7:1);
     c.yaw-=i.x*tr*Math.max(-1,Math.min(1,vf/6))*dt;
     c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=0.7;
     c.pitch*=Math.exp(-14*dt);c.roll*=Math.exp(-14*dt);c.flip=0;
@@ -353,7 +353,7 @@ function stepCar(c,dt){
     c.v.y-=G*dt;
     if(c.flip>0){c.flip-=dt;c.pitch+=c.fdz*12.5*dt;c.roll+=c.fdx*12.5*dt;}
     else if(c.fly>0){c.pitch+=c.spin.x*dt;c.roll+=c.spin.z*dt;c.yaw+=c.spin.x*0.4*dt;}
-    else{c.yaw-=i.x*3.2*dt;c.pitch+=-i.y*3.2*dt*-1;c.roll+=i.roll*4*dt;}
+    else{c.yaw-=i.x*4.6*dt;c.pitch+=-i.y*4.6*dt*-1;c.roll+=i.roll*5.5*dt;}
     if(accel){fwdOf(c,tv);c.v.addScaledVector(tv,35*dt);c.boost=Math.max(0,c.boost-33*dt);}
     if(jp&&c.jumps>0&&c.jt<1.5){
       c.jumps=0;
