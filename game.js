@@ -1,6 +1,6 @@
 import * as THREE from './three.module.js';
 const $=id=>document.getElementById(id);
-const W=40,L=52,H=20,GW=9,GH=6,GD=8,BR=2,G=30;
+const W=40,L=52,H=20,GW=13,GH=9,GD=10,BR=2,G=30;
 const cfg={diff:1,dur:180,color:0x1e6bff,model:0};
 let cur={mode:3,diff:1,dur:180};
 function opt(id,f){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.remove('on'));b.classList.add('on');f(Number(b.dataset.v));});}
@@ -68,6 +68,50 @@ for(const s of[-1,1]){
   for(const x of[-GW,GW]){const p=new THREE.Mesh(new THREE.BoxGeometry(0.8,GH,0.8),new THREE.MeshBasicMaterial({color:col}));p.position.set(x,GH/2,s*L);scene.add(p);}
 }
 const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W*2,H,L*2)),new THREE.LineBasicMaterial({color:0x66aaff}));edge.position.y=H/2;scene.add(edge);
+
+// ---------- estadio: tribunas, público, torres de luz, anillo y cartelería
+(function(){
+  const stand=new THREE.MeshLambertMaterial({color:0x1a2447});
+  const crowdGeo=new THREE.BoxGeometry(1.1,1.6,1.1);
+  const seats=[];
+  function addStand(cx,cz,len,alongX,out){
+    for(let r=0;r<7;r++){
+      const h=1.2+r*1.5;
+      const step=new THREE.Mesh(new THREE.BoxGeometry(alongX?len:2.2,h,alongX?2.2:len),stand);
+      step.position.set(alongX?cx:cx+out*(r*2.2+3),h/2,alongX?cz+out*(r*2.2+3):cz);scene.add(step);
+      for(let k=-len/2+1;k<len/2;k+=1.6){
+        seats.push(alongX?[cx+k,h+0.8,cz+out*(r*2.2+3)]:[cx+out*(r*2.2+3),h+0.8,cz+k]);
+      }
+    }
+  }
+  addStand(0,L+GD+2,W*2+10,true,1);addStand(0,-(L+GD+2),W*2+10,true,-1);
+  addStand(W+3,0,L*2,false,1);addStand(-(W+3),0,L*2,false,-1);
+  const crowd=new THREE.InstancedMesh(crowdGeo,new THREE.MeshLambertMaterial({color:0xffffff}),seats.length);
+  const m=new THREE.Matrix4(),col=new THREE.Color();
+  const pal=[0x1e6bff,0xff8a1e,0xffffff,0xffd024,0xdd2255,0x22cc55];
+  seats.forEach((p,i)=>{m.makeTranslation(p[0],p[1],p[2]);crowd.setMatrixAt(i,m);col.setHex(pal[(i*7+(i>>3))%pal.length]);crowd.setColorAt(i,col);});
+  crowd.instanceMatrix.needsUpdate=true;if(crowd.instanceColor)crowd.instanceColor.needsUpdate=true;scene.add(crowd);
+  // torres de luz en las 4 esquinas
+  for(const sx of[-1,1])for(const sz of[-1,1]){
+    const t=new THREE.Mesh(new THREE.CylinderGeometry(0.7,1,46,8),new THREE.MeshLambertMaterial({color:0x333a55}));t.position.set(sx*(W+26),23,sz*(L+22));scene.add(t);
+    const lamp=new THREE.Mesh(new THREE.BoxGeometry(9,3,1),new THREE.MeshBasicMaterial({color:0xfff4c2}));lamp.position.set(sx*(W+26),47,sz*(L+22));lamp.lookAt(0,10,0);scene.add(lamp);
+  }
+  // anillo de neón alrededor de la cancha y línea central
+  const ring=new THREE.Mesh(new THREE.BoxGeometry(W*2+2,0.15,L*2+2),new THREE.MeshBasicMaterial({color:0x143a7a}));ring.position.y=-0.15;scene.add(ring);
+  const mid=new THREE.Mesh(new THREE.CircleGeometry(10,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.16}));mid.rotation.x=-Math.PI/2;mid.position.y=0.05;scene.add(mid);
+  // marcadores de color en las bases de los arcos
+  for(const sz of[-1,1]){const c=sz<0?0x1e6bff:0xff8a1e;
+    const g=new THREE.Mesh(new THREE.CircleGeometry(14,32),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.28}));g.rotation.x=-Math.PI/2;g.position.set(0,0.06,sz*(L-8));scene.add(g);
+    // banner sobre el arco
+    const bn=new THREE.Mesh(new THREE.BoxGeometry(GW*2+6,3,0.6),new THREE.MeshBasicMaterial({color:c}));bn.position.set(0,GH+3,sz*(L+GD));scene.add(bn);
+    // red del arco
+    const net=new THREE.Mesh(new THREE.PlaneGeometry(GW*2,GH,10,6),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:0.35}));net.position.set(0,GH/2,sz*(L+GD));scene.add(net);
+  }
+  // techo de luces tenue
+  const roofL=new THREE.Mesh(new THREE.BoxGeometry(W*2,0.4,2),new THREE.MeshBasicMaterial({color:0x66aaff,transparent:true,opacity:0.6}));
+  for(const z of[-30,-10,10,30]){const r=roofL.clone();r.position.set(0,H-0.2,z);scene.add(r);}
+  scene.fog=new THREE.Fog(0x0a1230,120,330);camera.far=600;camera.updateProjectionMatrix();
+})();
 // ball
 const ball={m:new THREE.Group(),p:new THREE.Vector3(),v:new THREE.Vector3()};
 ball.m.add(new THREE.Mesh(new THREE.IcosahedronGeometry(BR,1),new THREE.MeshLambertMaterial({color:0xf2f2f2,flatShading:true})));
@@ -76,8 +120,8 @@ scene.add(ball.m);
 // boost pads
 const pads=[];
 function addPad(x,z,big){const m=new THREE.Mesh(new THREE.CylinderGeometry(big?2.2:1.2,big?2.2:1.2,big?1.2:0.4,16),new THREE.MeshBasicMaterial({color:0xffcc22}));m.position.set(x,big?0.6:0.2,z);scene.add(m);pads.push({m,x,z,big,t:0});}
-[[-34,-46],[34,-46],[-34,46],[34,46],[-36,0],[36,0]].forEach(a=>addPad(a[0],a[1],true));
-[[0,-40],[0,40],[-20,-30],[20,-30],[-20,30],[20,30],[0,-20],[0,20],[-18,0],[18,0],[-10,-10],[10,10],[-10,10],[10,-10],[-28,-20],[28,20],[-28,20],[28,-20]].forEach(a=>addPad(a[0],a[1],false));
+[[-34,-44],[34,-44],[-34,44],[34,44]].forEach(a=>addPad(a[0],a[1],true));
+[[0,-30],[0,30],[-22,0],[22,0],[0,0],[0,-14]].forEach(a=>addPad(a[0],a[1],false));
 // ---------- cars
 const cars=[];
 const MODELS=[{w:2,h:0.7,l:3.6,wing:1},{w:2.2,h:0.5,l:4,wing:0},{w:2.2,h:0.95,l:3.4,wing:1}];
