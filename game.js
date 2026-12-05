@@ -287,7 +287,7 @@ function makeCar(team,human,role,color,model=0){
   g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   scene.add(g);
   return {team,human,role,g,fl,shadow,p:new THREE.Vector3(),v:new THREE.Vector3(),yaw:0,pitch:0,roll:0,wall:null,wallUp:new THREE.Vector3(0,1,0),wallForward:new THREE.Vector3(0,0,1),boost:33,ground:true,jumps:0,jt:0,flip:0,fdx:0,fdz:0,dead:0,color,
-    in:{x:0,y:0,jump:false,boost:false,drift:false,roll:0},jprev:false,turtle:false,recovering:false,waveDashPending:false,stats:{g:0,s:0,sv:0,d:0,a:0,pts:0,t:0},fAge:99,sp:new THREE.Vector3()};
+    in:{x:0,y:0,jump:false,boost:false,drift:false,roll:0},jprev:false,jumpHoldT:0,jumpHoldActive:false,turtle:false,recovering:false,waveDashPending:false,stats:{g:0,s:0,sv:0,d:0,a:0,pts:0,t:0},fAge:99,sp:new THREE.Vector3()};
 }
 const quat=new THREE.Quaternion(),eul=new THREE.Euler(0,0,0,'YXZ');
 const wallMat=new THREE.Matrix4(),wallRight=new THREE.Vector3();
@@ -375,7 +375,7 @@ function spawnPos(c,i,n){
   const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-10,10]:[-14,0,14];
   c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?76:i===1?68:72));
   if(n===3)c.p.z=s*(i===1?84:62);
-  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.jumps=0;c.flip=0;c.flipResetLock=false;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
+  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
 }
 function newMatch(){
   cars.forEach(c=>removeCar(c));cars.length=0;
@@ -685,10 +685,12 @@ function stepCar(c,dt){
     c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=0.7;
     if(!c.turtle){c.pitch*=Math.exp(-14*dt);c.roll*=Math.exp(-14*dt);}c.flip=0;
     c.jumps=1;c.jt=0;
-    if(jp){c.v.y=11;c.ground=false;c.p.y=0.75;c.jt=0;c.lastJumpTap=performance.now();if(c.human)sfxWhoosh(350,0.18,0.14);}
+    if(jp){c.v.y=11;c.ground=false;c.p.y=0.75;c.jt=0;c.jumpHoldT=0;c.jumpHoldActive=true;c.lastJumpTap=performance.now();if(c.human)sfxWhoosh(350,0.18,0.14);}
   }else{
     c.jt+=dt;
     c.v.y-=G*dt;
+    if(jp&&c.jumps>0)c.jumpHoldActive=false;
+    if(c.jumpHoldActive){if(!i.jump||c.jumpHoldT>=0.20)c.jumpHoldActive=false;else{const holdDt=Math.min(dt,0.20-c.jumpHoldT);c.v.y+=G*0.62*holdDt;c.jumpHoldT+=holdDt;}}
     if(c.flip>0)c.fT=(c.fT||0)+dt;
     c.fAge+=dt;
     if(c.recovering){
@@ -737,7 +739,7 @@ function stepCar(c,dt){
       }else c.waveDashPending=false;
       const upright=Math.cos(c.pitch)*Math.cos(c.roll);
       if(upright<0.65){const keep=i.drift?0.86:0.70;c.v.x*=keep;c.v.z*=keep;}
-      c.fAge=99;c.flipResetLock=false;c.mustyUntil=0;c.p.y=0.7;c.v.y=0;c.ground=true;
+      c.fAge=99;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.mustyUntil=0;c.p.y=0.7;c.v.y=0;c.ground=true;
       const upsideDown=Math.cos(c.pitch)*Math.cos(c.roll)<-0.35;
       c.turtle=!!(c.human&&upsideDown&&!waveLanded);c.recovering=false;
       if(!c.turtle){
@@ -778,13 +780,21 @@ function carBall(c){
   const h={x:1.0,y:0.6,z:1.8};
   const cl=tv2.set(Math.max(-h.x,Math.min(h.x,loc.x)),Math.max(-h.y,Math.min(h.y,loc.y)),Math.max(-h.z,Math.min(h.z,loc.z)));
   const df=tv3.copy(loc).sub(cl);let d=df.length();
+  if(d>=BR+0.2)c.flipResetLock=false;
   if(d<BR){
     if(d<1e-4){df.set(0,1,0);d=0;}else df.divideScalar(d);
     df.applyQuaternion(q);
     ball.p.addScaledVector(df,BR-d);
     // Guardar la normal real para detectar el choque antes de corregir el impulso del bot.
     const impactNormal=df.clone();
-    if(!c.ground&&!c.wall&&c.jumps===0&&!c.flipResetLock&&loc.y<-0.12&&Math.abs(loc.x)<1.15&&Math.abs(loc.z)<2.0){c.jumps=1;c.jt=0;c.flipResetLock=true;award(c,'FLIP RESET',30,'#7affef');}
+    // Flip reset aproximado: la pelota debe tocar la zona de las cuatro ruedas
+    // (parte inferior local del auto), no simplemente el chasis por un costado.
+    const wheelR=BR+0.85,wheelR2=wheelR*wheelR;
+    const allWheels=[[-1.05,-1.2],[-1.05,1.2],[1.05,-1.2],[1.05,1.2]].every(([wx,wz])=>{
+      const dx=loc.x-wx,dy=loc.y+0.4,dz=loc.z-wz;return dx*dx+dy*dy+dz*dz<=wheelR2;
+    });
+    const wheelNormal=new THREE.Vector3(0,-1,0).applyQuaternion(q);
+    if(!c.ground&&c.jumps===0&&!c.flipResetLock&&allWheels&&wheelNormal.dot(impactNormal)>0.45){c.jumps=1;c.jt=0;c.flipResetLock=true;c.jumpHoldActive=false;award(c,'FLIP RESET',30,'#7affef');}
     if(c.ground)c.flipResetLock=false;
     tv.copy(ball.v).sub(c.v);const vn=tv.dot(impactNormal);
     if(vn<0){
@@ -1045,7 +1055,7 @@ function resetTraining(){
   const t=TRAINING[cur.training]||TRAINING.free;
   cars.forEach(c=>{if(!c.human)removeCar(c)});
   goalReplayPending=false;replayBuffer=[];replayFrames=[];replayClock=0;
-  const c=human;c.dead=0;c.wall=null;c.wallCool=0;c.g.visible=true;c.v.set(0,0,0);c.pitch=c.roll=0;c.yaw=0;c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.boost=100;c.flip=0;c.cancel=0;c.hf=false;c.fAge=99;c.fT=0;c.fly=0;c.jumps=1;c.jt=0;c.jt2=0;c.aerial=false;c.botFlip=false;c.stuck=false;c.stuckT=0;c.mustyUntil=0;c.flipResetLock=false;c.in.jump=false;c.in.boost=false;c.in.drift=false;c.in.x=c.in.y=c.in.roll=0;
+  const c=human;c.dead=0;c.wall=null;c.wallCool=0;c.g.visible=true;c.v.set(0,0,0);c.pitch=c.roll=0;c.yaw=0;c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.boost=100;c.flip=0;c.cancel=0;c.hf=false;c.fAge=99;c.fT=0;c.fly=0;c.jumps=1;c.jt=0;c.jt2=0;c.aerial=false;c.botFlip=false;c.stuck=false;c.stuckT=0;c.mustyUntil=0;c.flipResetLock=false;c.in.jump=false;c.in.boost=false;c.in.drift=false;c.in.x=c.in.y=c.in.roll=0;
   ball.v.set(0,0,0);ball.lastBackboard=0;ball.pinchAt=0;ball.pinchCar=null;ball.pinchType='';ball.backboardSide=0;ball.pv={x:0,y:0,z:0};lastTouch=null;prevTouch=null;score=[0,0];pads.forEach(p=>{p.t=0;p.m.visible=true;p.ring.visible=true;p.core.visible=true;});
   if(cur.training==='psycho'){
     c.p.set(0,0.7,-L+18);c.yaw=0;
