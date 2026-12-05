@@ -99,7 +99,7 @@ window.onLanEvent=raw=>{
 window.onLanInput=raw=>{try{const d=typeof raw==='string'?JSON.parse(raw):raw;if(d&&d.type==='input'){const axis=v=>{const n=Math.max(-1,Math.min(1,Number(v)||0));return Math.abs(n)<0.09?0:n;};lanRemoteInput={x:axis(d.x),y:axis(d.y),jump:!!d.jump,boost:!!d.boost,drift:!!d.drift,roll:axis(d.roll)};lanInputAge=0;if(lanRemote&&lanRemote.in)Object.assign(lanRemote.in,lanRemoteInput);}}catch(e){}};
 function applyLanSnapshot(m){
   if(!lanGameStarted)return;
-  if(m.state==='result'){const finalScore=(m.score||score).join(' - ');const won=m.score?m.score[1]>m.score[0]:false;showResult('PARTIDO TERMINADO',finalScore,'#fff',won,'VOLVER AL MENÚ',()=>showMenu(''));return;}
+  if(m.state==='result'){const finalScore=(m.score||score).join(' - ');const won=m.score?m.score[0]>m.score[1]:false;showResult('PARTIDO TERMINADO',finalScore,'#fff',won,'VOLVER AL MENÚ',()=>showMenu(''));return;}
   lanClientTargets=m;
   if(m.score){score=m.score;timeLeft=m.timeLeft;overtime=!!m.overtime;$('sb').textContent=score[0];$('so').textContent=score[1];$('tm').textContent=overtime?'+OT':fmt(timeLeft);}
   if(m.state)state=m.state;
@@ -465,8 +465,9 @@ function newMatch(){
   cars.forEach(c=>removeCar(c));cars.length=0;
   const n=cur.mode||1;
   for(let t=0;t<2;t++)for(let i=0;i<n;i++){
-    const isH=lanRole==='client'?t===1&&i===0:t===0&&i===0;
-    const c=makeCar(t,isH,i,isH?cfg.color:(t===0?0x1e6bff:0xff8a1e),isH?cfg.model:Math.floor(Math.random()*6));if(lanRole==='host'&&t===1&&i===0){c.remote=true;lanRemote=c;}cars.push(c);if(isH)human=c;
+    // LAN: both human players occupy team 0; the two bots are team 1.
+    const isH=lanRole==='client'?t===0&&i===1:t===0&&i===0;
+    const c=makeCar(t,isH,i,isH?cfg.color:(t===0?0x1e6bff:0xff8a1e),isH?cfg.model:Math.floor(Math.random()*6));if(lanRole==='host'&&t===0&&i===1){c.remote=true;lanRemote=c;}cars.push(c);if(isH)human=c;
   }
   if(!cur.mode){// training: only player
     cars.forEach(c=>{if(!c.human)removeCar(c)});cars.splice(0,cars.length,human);
