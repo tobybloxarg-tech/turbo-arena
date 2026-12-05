@@ -618,10 +618,14 @@ function carBall(c){
     if(d<1e-4){df.set(0,1,0);d=0;}else df.divideScalar(d);
     df.applyQuaternion(q);
     ball.p.addScaledVector(df,BR-d);
+    // Guardar la normal real para detectar el choque antes de corregir el impulso del bot.
+    const impactNormal=df.clone();
     if(!c.ground&&!c.wall&&c.jumps===0&&!c.flipResetLock&&loc.y<-0.12&&Math.abs(loc.x)<1.15&&Math.abs(loc.z)<2.0){c.jumps=1;c.jt=0;c.flipResetLock=true;award(c,'FLIP RESET',30,'#7affef');}
     if(c.ground)c.flipResetLock=false;
-    tv.copy(ball.v).sub(c.v);const vn=tv.dot(df);
+    tv.copy(ball.v).sub(c.v);const vn=tv.dot(impactNormal);
     if(vn<0){
+      // Los impulsos de los bots no empujan en dirección a su propio arco.
+      if(!c.human){const ownSide=c.team===0?-1:1;if(df.z*ownSide>0){df.z=-df.z;df.normalize();}}
       const sp=c.v.length();
       const pw=Math.min(1,sp/46),pq=pw*pw;
       ball.v.addScaledVector(df,-(1.05+0.5*pw)*vn);
