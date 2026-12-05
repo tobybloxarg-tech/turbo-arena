@@ -145,6 +145,30 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
     beacon.position.set(sx*(W-2),2.5,sz*(L-2));scene.add(beacon);
     const cap=new THREE.Mesh(new THREE.SphereGeometry(0.85,10,8),new THREE.MeshBasicMaterial({color:sx===sz?0x77dfff:0xffd477}));cap.position.set(sx*(W-2),5.2,sz*(L-2));scene.add(cap);
   }
+  // Cubierta alta propia de una arena cerrada: vigas, paños translúcidos y focos.
+  const steel=new THREE.MeshStandardMaterial({color:0x182847,metalness:0.72,roughness:0.32});
+  const glass=new THREE.MeshBasicMaterial({color:0x3d7db4,transparent:true,opacity:0.075,side:THREE.DoubleSide});
+  const roofY=H+34,outerX=W+38,outerZ=L+38;
+  for(const x of[-outerX,outerX]){
+    const beam=new THREE.Mesh(new THREE.BoxGeometry(2.2,2.2,outerZ*2),steel);beam.position.set(x,roofY,0);scene.add(beam);
+  }
+  for(const z of[-outerZ,outerZ]){
+    const beam=new THREE.Mesh(new THREE.BoxGeometry(outerX*2,2.2,2.2),steel);beam.position.set(0,roofY,z);scene.add(beam);
+  }
+  for(let z=-outerZ+20;z<outerZ;z+=28){
+    const truss=new THREE.Mesh(new THREE.BoxGeometry(outerX*2,0.75,0.75),steel);truss.position.set(0,roofY-4,z);scene.add(truss);
+    const pane=new THREE.Mesh(new THREE.PlaneGeometry(outerX*2,26),glass);pane.rotation.x=Math.PI/2;pane.position.set(0,roofY-1,z+13);scene.add(pane);
+  }
+  for(const sx of[-1,1])for(const sz of[-1,1]){
+    const column=new THREE.Mesh(new THREE.BoxGeometry(2,roofY,2),steel);column.position.set(sx*outerX,roofY/2,sz*outerZ);scene.add(column);
+    const flood=new THREE.PointLight(sx===sz?0x70bdff:0xffbd71,0.75,150);flood.position.set(sx*(W+24),H+18,sz*(L+20));scene.add(flood);
+  }
+  // Marcos redondeados y paneles de red laterales para darle volumen al arco.
+  for(const sz of[-1,1]){
+    const archPts=[];for(let k=0;k<=16;k++){const a=Math.PI*k/16;archPts.push(new THREE.Vector3(-GW+2*GW*k/16,GH+2.2*Math.sin(a),sz*(L+0.35)));}
+    const arch=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts),32,0.48,8,false),new THREE.MeshBasicMaterial({color:sz<0?0x58a8ff:0xffbd65}));scene.add(arch);
+    for(const side of[-1,1]){const netSide=new THREE.Mesh(new THREE.PlaneGeometry(GD,GH,5,5),new THREE.MeshBasicMaterial({color:0xdceaff,wireframe:true,transparent:true,opacity:0.22,side:THREE.DoubleSide}));netSide.position.set(side*(GW-0.15),GH/2,sz*(L+GD/2));netSide.rotation.y=Math.PI/2;scene.add(netSide);}
+  }
   scene.fog=new THREE.Fog(0x0a1230,160,420);camera.far=800;camera.updateProjectionMatrix();
 })();
 // ball
@@ -235,7 +259,12 @@ function stepWallCar(c,dt){
   if(jp||dropRoof){
     const wasRoof=c.wall==='roof',side=c.wallForward.clone();
     c.v.addScaledVector(c.wallUp,wasRoof?6:14);
-    if(wasRoof)c.v.multiplyScalar(0.7);
+    if(wasRoof){
+      c.v.multiplyScalar(0.7);c.v.addScaledVector(side,16);
+      if(i.boost&&c.boost>0){c.v.addScaledVector(side,9);c.boost=Math.max(0,c.boost-10);}
+      c.ceilingShotUntil=performance.now()+2500;award(c,'CEILING DROP',20,'#8eeaff');
+      if(c.human)sfxWhoosh(1500,0.35,0.24);
+    }
     if(!wasRoof&&i.y>0.45){c.v.addScaledVector(side,12);if(i.boost&&c.boost>0){c.v.addScaledVector(side,7);c.boost=Math.max(0,c.boost-8);}award(c,'WALL DASH',20,'#ffbf66');if(c.human)sfxWhoosh(1200,0.3,0.2);}
     leaveWall(c,'air');c.jumps=1;c.jt=0;return;
   }
@@ -648,6 +677,17 @@ function carBall(c){
       if(c.mustyUntil>performance.now()&&c.flip>0){
         ball.v.x+=Math.sin(c.yaw)*14;ball.v.z+=Math.cos(c.yaw)*14;ball.v.y+=9;
         c.mustyUntil=0;award(c,'MUSTY FLICK',35,'#ffd36a');if(c.human)sfxWhoosh(1450,0.35,0.24);
+      }
+      const hitNow=performance.now();
+      if(c.ceilingShotUntil>hitNow){award(c,'CEILING SHOT',45,'#8eeaff');c.ceilingShotUntil=0;}
+      if(!c.ground&&ball.p.y>5){
+        if(hitNow-(c.airTouchT||0)<2200)c.airTouchCount=(c.airTouchCount||0)+1;else c.airTouchCount=1;
+        c.airTouchT=hitNow;
+        if(c.airTouchCount===2)award(c,'DOBLE TOQUE',30,'#a8ffed');
+        else if(c.airTouchCount>=3&&c.airTouchCount%2===1)award(c,'AIR DRIBBLE',20,'#a8ffed');
+      }else{c.airTouchCount=0;c.airTouchT=0;}
+      if(ball.lastBackboard&&hitNow-ball.lastBackboard<2200&&ball.backboardSide===(c.team===0?1:-1)&&ball.v.z*(c.team===0?1:-1)>5){
+        award(c,'DOBLE TOQUE DE TABLERO',45,'#ff78d5');ball.lastBackboard=0;
       }
       // Pinch: impacto comprimido entre el auto y una pared lateral/de fondo.
       let pinchDir=null,closing=0,pinchName='WALL PINCH';
