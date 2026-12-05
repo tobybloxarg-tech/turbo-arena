@@ -427,45 +427,64 @@ function botAI(c,dt){
   if(c.think<=0){
     c.think=d.react*(0.7+Math.random()*0.6);
     c.aimErr=(Math.random()-0.5)*2*d.err;
-    // ranking del equipo por tiempo estimado hasta la pelota
+    // Rol por distancia: uno presiona; los demás cubren y apoyan.
     const tt=o=>Math.hypot(ball.p.x-o.p.x,ball.p.z-o.p.z)/d.spd+((o.p.z-ball.p.z)*dir>3?1.2:0);
     let rank=0;const mt=tt(c);
     for(const m of cars){if(m!==c&&m.team===c.team&&m.dead<=0&&tt(m)<mt)rank++;}
-    // peligro: la pelota va hacia mi arco
-    let danger=false;for(const q of ballPath){if(q.z*own>L-9&&Math.abs(q.x)<GW+3){danger=true;break;}}
-    if(danger&&rank>0&&hdist<45)rank=0;
-    c.rank=rank;
-    c.tBoost=false;c.attack=false;c.demo=false;
-    const wrong=(c.p.z-ball.p.z)*dir>2;
-    let tx,tz;
-    if(rank===0){
-      const q=pickIntercept(c,d);
-      const gx=d.shoot>0?(ball.p.x>0?-1:1)*GW*0.45*d.shoot:0;
-      let sx=gx-q.x,sz=dir*L-q.z;const sl=Math.hypot(sx,sz)||1;sx/=sl;sz/=sl;
-      if(danger&&q.z*own>L-30){sx=Math.sign(q.x||1)*0.7;sz=dir*0.7;} // despeje hacia un costado
-      if(wrong&&hdist>8){tx=clampN(q.x*0.7,-W+6,W-6);tz=clampN(q.z-dir*14,-L+6,L-6);c.tBoost=sp<30&&d.boost>0.5;}
-      else{
-        const off=BR+2.4;tx=q.x-sx*off;tz=q.z-sz*off;
-        if(hdist<13){tx=q.x;tz=q.z;c.attack=true;}
-        c.tBoost=true;c.ty=q.y;
+    // Detecta una pelota que puede entrar en nuestra zona de arco pronto.
+    let danger=false,threat=null;
+    for(const q of ballPath){
+      if(q.z*own>L-30&&Math.abs(q.x)<GW+8){danger=true;if(!threat||q.z*own>threat.z*own)threat=q;}
+    }
+    c.rank=rank;c.tBoost=false;c.attack=false;c.demo=false;
+    const q=pickIntercept(c,d);
+    let tx,tz,sx,sz;
+    const offense=()=>{
+      // Apuntar al arco rival, con margen respecto del poste; colocarse detrás de la pelota.
+      const gx=clampN(-ball.p.x*0.28,-GW*0.42,GW*0.42);
+      sx=gx-q.x;sz=dir*L-q.z;const sl=Math.hypot(sx,sz)||1;sx/=sl;sz/=sl;
+      tx=q.x-sx*(BR+2.4);tz=q.z-sz*(BR+2.4);
+      if(hdist<11){tx=q.x;tz=q.z;c.attack=true;}
+      c.tBoost=sp<48&&c.boost>4;c.ty=q.y;
+    };
+    if(danger){
+      // Quien llega primero despeja; sus compañeros protegen el centro de su arco.
+      const emergency=rank===0||hdist<11;
+      if(emergency){
+        const clearQ=threat||q;
+        const side=clearQ.x>=0?1:-1; // despeje hacia la banda más cercana
+        sx=side*0.72;sz=dir*0.70;
+        tx=clearQ.x-sx*(BR+3);tz=clearQ.z-sz*(BR+3);
+        c.attack=hdist<10;if(c.attack){tx=ball.p.x;tz=ball.p.z;}
+        c.tBoost=sp<35&&c.boost>8;c.ty=clearQ.y;
+      }else{
+        tx=clampN((threat||q).x*0.45,-GW+3,GW-3);tz=own*(L-13);
       }
-      c.shootX=sx;c.shootZ=sz;
+    }else if(rank===0){
+      offense();
     }else if(rank===1){
-      tx=clampN(ball.p.x*0.55,-W+8,W-8);tz=clampN(ball.p.z+own*22,-L+16,L-16);
+      // Apoyo detrás de la jugada para recibir un rebote o cubrir un contraataque.
+      tx=clampN(ball.p.x*0.62,-W+9,W-9);
+      tz=clampN(ball.p.z+own*19,-L+12,L-12);
     }else{
-      tx=clampN(ball.p.x*0.55,-(GW-5),GW-5);tz=own*(L-14);
+      // Último hombre: mantenerse entre la pelota y el arco propio.
+      tx=clampN(ball.p.x*0.38,-GW+4,GW-4);tz=own*(L-17);
     }
-    // boost: ir a buscar pastillas si queda poco
-    if(c.boost<35&&(rank>0||hdist>40)){
-      let bd=1e9,bp=null;for(const p of pads){if(p.t>0)continue;const dd=Math.hypot(p.x-c.p.x,p.z-c.p.z);if(dd<bd){bd=dd;bp=p;}}
-      if(bp&&bd<70*d.pads){tx=bp.x;tz=bp.z;c.attack=false;}
+    // Si el bot está delante de la pelota, rodearla por un costado en lugar
+    // de atravesarla en dirección a su propio arco.
+    if((rank===0||danger&&hdist<11)&&(c.p.z-ball.p.z)*dir>2&&hdist<18){
+      const side=c.p.x>=ball.p.x?1:-1;
+      tx=ball.p.x+side*(BR+7);tz=ball.p.z+own*8;
+      c.attack=false;c.tBoost=false;
     }
-    // demoliciones (Difícil y Extremo)
-    if(d.demo>0&&c.boost>18&&sp>18&&(rank>0||d.demo>=1)&&Math.random()<d.demo*0.6){
-      let be=null,bd=1e9;for(const e of cars){if(e.team===c.team||e.dead>0)continue;const dd=Math.hypot(e.p.x-c.p.x,e.p.z-c.p.z);if(dd<bd){bd=dd;be=e;}}
-      if(be&&bd<32){const ang=Math.abs(wrapA(Math.atan2(be.p.x-c.p.x,be.p.z-c.p.z)-c.yaw));if(ang<0.9){tx=be.p.x+be.v.x*0.25;tz=be.p.z+be.v.z*0.25;c.demo=true;c.tBoost=true;c.attack=false;}}
+    // Buscar recarga sólo si no hay peligro inmediato ni una jugada de ataque cercana.
+    if(!danger&&c.boost<28&&(rank>0||hdist>30)){
+      let bd=1e9,bp=null;
+      for(const p of pads){if(p.t>0)continue;const dd=Math.hypot(p.x-c.p.x,p.z-c.p.z)-(p.big?10:0);if(dd<bd){bd=dd;bp=p;}}
+      if(bp&&bd<48){tx=bp.x;tz=bp.z;c.attack=false;c.tBoost=false;}
     }
-    c.tx=tx;c.tz=tz;
+    c.shootX=sx||0;c.shootZ=sz||dir;
+    c.tx=clampN(tx,-W+4,W-4);c.tz=clampN(tz,-L+4,L-4);
   }
   if(c.tx===undefined){c.tx=0;c.tz=0;}
   const dx=c.tx-c.p.x,dz=c.tz-c.p.z,tdist=Math.hypot(dx,dz);
