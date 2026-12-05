@@ -449,26 +449,33 @@ function stepCar(c,dt){
     c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=0.7;
     c.pitch*=Math.exp(-14*dt);c.roll*=Math.exp(-14*dt);c.flip=0;
     c.jumps=1;c.jt=0;
-    if(jp){c.v.y=11;c.ground=false;c.p.y=0.75;c.jt=0;}
+    if(jp){c.v.y=11;c.ground=false;c.p.y=0.75;c.jt=0;if(c.human)sfxWhoosh(350,0.18,0.14);}
   }else{
     c.jt+=dt;
     c.v.y-=G*dt;
-    if(c.flip>0){c.flip-=dt;c.pitch+=c.fdz*12.5*dt;c.roll+=c.fdx*12.5*dt;}
+    if(c.flip>0)c.fT=(c.fT||0)+dt;
+    if(c.cancel>0){c.cancel-=dt;c.yaw+=Math.PI/0.38*dt*c.hfDir;c.pitch*=Math.exp(-11*dt);c.roll*=Math.exp(-11*dt);}
+    else if(c.flip>0&&c.hf&&c.fT>0.1&&i.y>0.5){c.cancel=0.38;c.flip=0;c.hf=false;if(c.human)sfxWhoosh(1300,0.3,0.18);}
+    else if(c.flip>0){c.flip-=dt;c.pitch+=c.fdz*12.5*dt;c.roll+=c.fdx*12.5*dt;}
     else if(c.fly>0){c.pitch+=c.spin.x*dt;c.roll+=c.spin.z*dt;c.yaw+=c.spin.x*0.4*dt;}
     else{c.yaw-=i.x*4.6*dt;c.pitch+=-i.y*4.6*dt*-1;c.roll+=i.roll*5.5*dt;}
     if(accel){fwdOf(c,tv);c.v.addScaledVector(tv,35*dt);c.boost=Math.max(0,c.boost-33*dt);}
     if(jp&&c.jumps>0&&c.jt<1.5){
       c.jumps=0;
       if(Math.abs(i.x)>0.3||Math.abs(i.y)>0.3){
-        c.flip=0.5;c.fdz=Math.sign(i.y)*(Math.abs(i.y)>0.3?1:0);c.fdx=Math.sign(i.x)*(Math.abs(i.x)>0.3&&Math.abs(i.y)<=0.3?1:0);
+        c.flip=0.5;c.cancel=0;c.fT=0;
+        c.fdz=Math.abs(i.y)>0.3?Math.sign(i.y):0;c.fdx=Math.abs(i.x)>0.3?Math.sign(i.x):0;
+        const nn=Math.hypot(c.fdz,c.fdx)||1;
         const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw),rx=Math.cos(c.yaw),rz=-Math.sin(c.yaw);
-        c.v.x+=fx*c.fdz*10-rx*c.fdx*10;c.v.z+=fz*c.fdz*10-rz*c.fdx*10;c.v.y=Math.max(c.v.y,4);
-        if(c.fdx&&!c.fdz){c.fdx=-c.fdx;}
-      }else c.v.y+=10;
+        c.v.x+=(fx*c.fdz-rx*c.fdx)*10/nn;c.v.z+=(fz*c.fdz-rz*c.fdx)*10/nn;c.v.y=Math.max(c.v.y,4);
+        c.hf=c.fdz<0&&!c.fdx;c.hfDir=Math.sign(i.x)||1;
+        c.fdx=-c.fdx;
+        sfxWhoosh(900,0.35,0.22);
+      }else{c.v.y+=10;sfxWhoosh(500,0.2,0.12);}
     }
     const sp=c.v.length();if(sp>60)c.v.multiplyScalar(60/sp);
     c.p.addScaledVector(c.v,dt);
-    if(c.p.y<=0.7){c.p.y=0.7;c.v.y=0;c.ground=true;c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
+    if(c.p.y<=0.7){if(c.human&&c.v.y<-6)sfxThud(Math.min(1,-c.v.y/25)*0.6);c.p.y=0.7;c.v.y=0;c.ground=true;c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
     if(c.p.y>H-1){c.p.y=H-1;c.v.y=Math.min(0,c.v.y);}
   }
   if(c.ground)c.p.addScaledVector(c.v,dt);
@@ -489,7 +496,7 @@ function stepCar(c,dt){
   if(c.p.x>xl){c.p.x=xl;if(c.v.x>0)c.v.x*=-0.2;}if(c.p.x<-xl){c.p.x=-xl;if(c.v.x<0)c.v.x*=-0.2;}
   // pads
   for(const p of pads){if(p.t>0){p.t-=dt;if(p.t<=0)p.m.visible=true;continue;}
-    if(Math.abs(p.x-c.p.x)<(p.big?3:2)&&Math.abs(p.z-c.p.z)<(p.big?3:2)&&c.p.y<3){c.boost=Math.min(100,c.boost+(p.big?100:12));p.t=p.big?10:4;p.m.visible=false;if(c.human)beep(880,0.08,'sine',0.15);}}
+    if(Math.abs(p.x-c.p.x)<(p.big?3:2)&&Math.abs(p.z-c.p.z)<(p.big?3:2)&&c.p.y<3){c.boost=Math.min(100,c.boost+(p.big?100:12));p.t=p.big?10:4;p.m.visible=false;if(c.human){beep(880,0.08,'sine',0.15);setTimeout(()=>beep(1320,0.1,'sine',0.12),60);}}}
   // mesh
   c.g.position.copy(c.p);carQ(c);c.g.quaternion.copy(quat);
   c.fl.visible=accel;if(accel){c.fl.scale.y=0.8+Math.random()*0.6;trail(c);}
@@ -534,6 +541,7 @@ function stepBall(dt){
   if(ball.p.x>W-BR){ball.p.x=W-BR;if(ball.v.x>0)ball.v.x*=-e;}
   if(ball.p.x<-W+BR){ball.p.x=-W+BR;if(ball.v.x<0)ball.v.x*=-e;}
   if(ball.v.length()>24)ballTrail();
+  {const dvx=ball.v.x-(ball.pv?ball.pv.x:0),dvy=ball.v.y-(ball.pv?ball.pv.y:0),dvz=ball.v.z-(ball.pv?ball.pv.z:0);const dv=Math.hypot(dvx,dvy,dvz);if(ball.pv&&dv>7&&(Math.abs(ball.p.x)>W-BR-0.5||Math.abs(ball.p.z)>L-BR-0.5||ball.p.y<BR+0.3||ball.p.y>H-BR-0.5))sfxThud(Math.min(1,dv/30));if(!ball.pv)ball.pv={x:0,y:0,z:0};ball.pv.x=ball.v.x;ball.pv.y=ball.v.y;ball.pv.z=ball.v.z;}
   ball.m.position.copy(ball.p);
   ball.m.rotation.x+=ball.v.z*dt/BR;ball.m.rotation.z-=ball.v.x*dt/BR;
 }
@@ -571,7 +579,19 @@ function rumble(ms,strong,weak){
 }
 // ---------- audio
 let ac=null,eng=null,engG=null;
-function audioInit(){if(ac)return;try{ac=new (window.AudioContext||window.webkitAudioContext)();eng=ac.createOscillator();eng.type='sawtooth';engG=ac.createGain();engG.gain.value=0;eng.connect(engG).connect(ac.destination);eng.start();}catch(e){ac=null;}}
+function audioInit(){if(ac)return;try{ac=new (window.AudioContext||window.webkitAudioContext)();eng=ac.createOscillator();eng.type='sawtooth';engG=ac.createGain();engG.gain.value=0;eng.connect(engG).connect(ac.destination);eng.start();audioExtra();if(crG)crG.gain.value=0.06;}catch(e){ac=null;}}
+let nbuf=null,bG=null,crG=null,lastThud=0;
+function noiseBuf(){if(nbuf)return nbuf;nbuf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=nbuf.getChannelData(0);let b=0;for(let k=0;k<d.length;k++){b=0.97*b+0.03*(Math.random()*2-1);d[k]=b*6;}return nbuf;}
+function audioExtra(){
+  try{
+    const mk=(freq,q,vol)=>{const s=ac.createBufferSource();s.buffer=noiseBuf();s.loop=true;const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=q;const g=ac.createGain();g.gain.value=vol;s.connect(f).connect(g).connect(ac.destination);s.start();return g;};
+    bG=mk(900,0.6,0);crG=mk(500,0.4,0);
+  }catch(e){}
+}
+function sfxWhoosh(fr,d,v){if(!ac||muted)return;try{const s=ac.createBufferSource();s.buffer=noiseBuf();const f=ac.createBiquadFilter();f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(fr,ac.currentTime);f.frequency.exponentialRampToValueAtTime(fr*2.2,ac.currentTime+d);const g=ac.createGain();g.gain.setValueAtTime(0.001,ac.currentTime);g.gain.linearRampToValueAtTime(v*2,ac.currentTime+d*0.3);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+d);s.connect(f).connect(g).connect(ac.destination);s.start(0,Math.random());s.stop(ac.currentTime+d+0.05);}catch(e){}}
+function sfxThud(v){if(!ac||muted)return;const n=performance.now();if(n-lastThud<80)return;lastThud=n;try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(140,ac.currentTime);o.frequency.exponentialRampToValueAtTime(40,ac.currentTime+0.18);g.gain.setValueAtTime(Math.max(0.05,v)*0.6,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.2);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+0.22);}catch(e){}}
+function sfxCheer(){if(!ac||muted||!crG)return;const t=ac.currentTime;crG.gain.cancelScheduledValues(t);crG.gain.setValueAtTime(crG.gain.value,t);crG.gain.linearRampToValueAtTime(0.5,t+0.3);crG.gain.linearRampToValueAtTime(0.06,t+4);}
+function sfxHorn(){beep(220,0.9,'sawtooth',0.18);beep(277,0.9,'sawtooth',0.14);beep(330,0.9,'sawtooth',0.12);}
 function beep(f,d,t='sine',v=0.2){if(!ac||muted)return;const o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}
 // ---------- HUD
 const bcv=$('bc2').getContext('2d');
@@ -607,7 +627,7 @@ function goal(team){
   cars.forEach(c=>{c.fly=3;c.ground=false;c.p.y+=0.6;c.v.x+=(Math.random()-0.5)*26;c.v.z+=(Math.random()-0.5)*26;c.v.y=14+Math.random()*12;c.spin={x:(Math.random()-0.5)*14,z:(Math.random()-0.5)*14};boom(c.p,team?0xff8a1e:0x1e6bff,10);});
   goalAfterReplay=cars.map(c=>({p:c.p.clone(),v:c.v.clone(),yaw:c.yaw,spin:{...c.spin},fly:c.fly}));
   confettiBurst(team);rumble(600,1,1);
-  boom(ball.p,team?0xff8a1e:0x1e6bff,80);beep(520,0.5,'square',0.25);setTimeout(()=>beep(780,0.6,'square',0.25),250);
+  boom(ball.p,team?0xff8a1e:0x1e6bff,80);beep(520,0.5,'square',0.25);setTimeout(()=>beep(780,0.6,'square',0.25),250);sfxHorn();sfxCheer();
 }
 let showCar=null,menuT=0;
 function buildShow(){if(showCar){scene.remove(showCar.g);}showCar=makeCar(0,false,0,cfg.color,cfg.model);showCar.p.set(0,0.7,0);showCar.g.position.copy(showCar.p);}
@@ -691,6 +711,8 @@ const upd=(dt)=>{
   $('sb').textContent=score[0];$('so').textContent=score[1];$('tm').textContent=cur.mode?(overtime?'+OT':fmt(timeLeft)):'∞';
   const sp=human.v.length();$('spd').textContent=Math.round(sp*3.6)+' km/h';drawBoost();
   if(engG&&!muted){engG.gain.value=0.025+(human.in.boost?0.03:0);eng.frequency.value=50+sp*4;}else if(engG)engG.gain.value=0;
+  if(bG){const bo=!muted&&human.in.boost&&human.boost>0&&(state==='play'||state==='count');bG.gain.value+=((bo?0.28:0)-bG.gain.value)*0.25;}
+  if(crG&&muted)crG.gain.value=0;
 };
 function updCam(dt){
   const c=human;if(!c)return;
