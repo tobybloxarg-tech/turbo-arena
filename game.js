@@ -2,12 +2,14 @@ import * as THREE from './three.module.js';
 const $=id=>document.getElementById(id);
 const W=70,L=110,H=34,GW=20,GH=13,GD=16,BR=2,G=30;
 const cfg={diff:1,dur:180,color:0x1e6bff,model:0};
+let gameVolume=0.7,effectsVolume=0.8;
+try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects');if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));}catch(e){}
 try{const m=localStorage.getItem('ta-car-model'),c=localStorage.getItem('ta-car-color');if(m!==null)cfg.model=Math.max(0,Math.min(5,Number(m)||0));if(c!==null&&Number.isFinite(Number(c)))cfg.color=Number(c);}catch(e){}
 let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,playerName='Jugador';
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[0,1,2,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
 function opt(id,f){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.remove('on'));b.classList.add('on');f(Number(b.dataset.v));});}
-opt('gt',v=>cfg.dur=v);opt('gs',v=>{muted=!v;});
+opt('gt',v=>cfg.dur=v);
 try{playerName=(localStorage.getItem('ta-player-name')||'Jugador').trim().slice(0,18)||'Jugador';}catch(e){}
 const nameInput=$('playerName');nameInput.value=playerName;
 nameInput.addEventListener('input',()=>{playerName=nameInput.value.trim().slice(0,18)||'Jugador';try{localStorage.setItem('ta-player-name',playerName);}catch(e){}});
@@ -21,6 +23,14 @@ $('po').addEventListener('click',e=>{
   if(e.target.closest('#fpsToggle')){showPerf=!showPerf;try{localStorage.setItem('ta-fps',showPerf?'1':'0');}catch(err){}updatePerfVisibility();}
   syncGraphicsButtons();
 });
+document.querySelectorAll('#optionTabs [data-otab]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#optionTabs [data-otab]').forEach(x=>x.classList.toggle('active',x===b));
+  const page={video:'optionVideo',audio:'optionAudio',fps:'optionFPS',match:'optionMatch'}[b.dataset.otab];
+  document.querySelectorAll('#po .tabpage').forEach(x=>x.classList.toggle('hid',x.id!==page));
+}));
+function setVolume(kind,value){const v=Math.max(0,Math.min(100,Number(value)))/100;if(kind==='game')gameVolume=v;else effectsVolume=v;const pct=Math.round(v*100);$(kind+'VolumeValue').textContent=pct+'%';try{localStorage.setItem('ta-volume-'+kind,String(v));}catch(e){}updateAudioGains();}
+for(const kind of ['game','effects']){const el=$(kind+'Volume');el.value=Math.round((kind==='game'?gameVolume:effectsVolume)*100);$(kind+'VolumeValue').textContent=el.value+'%';el.addEventListener('input',()=>setVolume(kind,el.value));}
+
 document.querySelectorAll('#garageTabs [data-gtab]').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('#garageTabs [data-gtab]').forEach(x=>x.classList.toggle('active',x===b));
   $('garageCars').classList.toggle('hid',b.dataset.gtab!=='cars');$('garageColors').classList.toggle('hid',b.dataset.gtab!=='colors');
@@ -424,7 +434,7 @@ renderer.domElement.addEventListener('pointermove',e=>{
 },{passive:false});
 const endCam=e=>{if(camPointer&&camPointer.id===e.pointerId)camPointer=null;};
 renderer.domElement.addEventListener('pointerup',endCam);renderer.domElement.addEventListener('pointercancel',endCam);
-addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;keys[e.code]=true;if(e.code==='KeyC')toggleBallCam();if(e.code==='KeyM')muted=!muted;if(e.code==='KeyR'&&cur.training)resetTraining();if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();});
+addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;keys[e.code]=true;if(e.code==='KeyC')toggleBallCam();if(e.code==='KeyM'){muted=!muted;updateAudioGains();}if(e.code==='KeyR'&&cur.training)resetTraining();if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 const st=$('stick'),kn=$('knob');let sid=null;
 function stickMove(e){const r=st.getBoundingClientRect();let dx=(e.clientX-(r.left+70))/50,dy=(e.clientY-(r.top+70))/50;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}
@@ -933,21 +943,22 @@ let trkT=0;
 function award(c,txt,pts,col){if(!c)return;c.stats.pts+=pts;if(c.human&&txt){const e=$('trk');e.textContent=txt+'  +'+pts;e.style.color=col||'#ffe36a';e.style.opacity=1;trkT=1.6;if(c.stats)c.stats.t++;beep(1040,0.08,'triangle',0.12);setTimeout(()=>beep(1560,0.1,'triangle',0.1),70);}}
 let prevTouch=null,lastTouchT=0;
 // ---------- audio
-let ac=null,eng=null,engG=null;
-function audioInit(){if(ac)return;try{ac=new (window.AudioContext||window.webkitAudioContext)();eng=ac.createOscillator();eng.type='sawtooth';engG=ac.createGain();engG.gain.value=0;eng.connect(engG).connect(ac.destination);eng.start();audioExtra();if(crG)crG.gain.value=0.06;}catch(e){ac=null;}}
+let ac=null,eng=null,engG=null,gameBus=null,effectsBus=null;
+function updateAudioGains(){if(!ac)return;if(gameBus)gameBus.gain.value=muted?0:gameVolume;if(effectsBus)effectsBus.gain.value=muted?0:effectsVolume;}
+function audioInit(){if(ac)return;try{ac=new (window.AudioContext||window.webkitAudioContext)();gameBus=ac.createGain();effectsBus=ac.createGain();gameBus.connect(ac.destination);effectsBus.connect(ac.destination);updateAudioGains();eng=ac.createOscillator();eng.type='sawtooth';engG=ac.createGain();engG.gain.value=0;eng.connect(engG).connect(gameBus);eng.start();audioExtra();if(crG)crG.gain.value=0.06;}catch(e){ac=null;}}
 let nbuf=null,bG=null,crG=null,lastThud=0;
 function noiseBuf(){if(nbuf)return nbuf;nbuf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=nbuf.getChannelData(0);let b=0;for(let k=0;k<d.length;k++){b=0.97*b+0.03*(Math.random()*2-1);d[k]=b*6;}return nbuf;}
 function audioExtra(){
   try{
-    const mk=(freq,q,vol)=>{const s=ac.createBufferSource();s.buffer=noiseBuf();s.loop=true;const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=q;const g=ac.createGain();g.gain.value=vol;s.connect(f).connect(g).connect(ac.destination);s.start();return g;};
-    bG=mk(900,0.6,0);crG=mk(500,0.4,0);
+    const mk=(freq,q,vol,bus)=>{const s=ac.createBufferSource();s.buffer=noiseBuf();s.loop=true;const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=q;const g=ac.createGain();g.gain.value=vol;s.connect(f).connect(g).connect(bus);s.start();return g;};
+    bG=mk(900,0.6,0,gameBus);crG=mk(500,0.4,0,effectsBus);
   }catch(e){}
 }
-function sfxWhoosh(fr,d,v){if(!ac||muted)return;try{const s=ac.createBufferSource();s.buffer=noiseBuf();const f=ac.createBiquadFilter();f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(fr,ac.currentTime);f.frequency.exponentialRampToValueAtTime(fr*2.2,ac.currentTime+d);const g=ac.createGain();g.gain.setValueAtTime(0.001,ac.currentTime);g.gain.linearRampToValueAtTime(v*2,ac.currentTime+d*0.3);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+d);s.connect(f).connect(g).connect(ac.destination);s.start(0,Math.random());s.stop(ac.currentTime+d+0.05);}catch(e){}}
-function sfxThud(v){if(!ac||muted)return;const n=performance.now();if(n-lastThud<80)return;lastThud=n;try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(140,ac.currentTime);o.frequency.exponentialRampToValueAtTime(40,ac.currentTime+0.18);g.gain.setValueAtTime(Math.max(0.05,v)*0.6,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.2);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+0.22);}catch(e){}}
+function sfxWhoosh(fr,d,v){if(!ac||muted)return;try{const s=ac.createBufferSource();s.buffer=noiseBuf();const f=ac.createBiquadFilter();f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(fr,ac.currentTime);f.frequency.exponentialRampToValueAtTime(fr*2.2,ac.currentTime+d);const g=ac.createGain();g.gain.setValueAtTime(0.001,ac.currentTime);g.gain.linearRampToValueAtTime(v*2,ac.currentTime+d*0.3);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+d);s.connect(f).connect(g).connect(effectsBus);s.start(0,Math.random());s.stop(ac.currentTime+d+0.05);}catch(e){}}
+function sfxThud(v){if(!ac||muted)return;const n=performance.now();if(n-lastThud<80)return;lastThud=n;try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(140,ac.currentTime);o.frequency.exponentialRampToValueAtTime(40,ac.currentTime+0.18);g.gain.setValueAtTime(Math.max(0.05,v)*0.6,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.2);o.connect(g).connect(effectsBus);o.start();o.stop(ac.currentTime+0.22);}catch(e){}}
 function sfxCheer(){if(!ac||muted||!crG)return;const t=ac.currentTime;crG.gain.cancelScheduledValues(t);crG.gain.setValueAtTime(crG.gain.value,t);crG.gain.linearRampToValueAtTime(0.5,t+0.3);crG.gain.linearRampToValueAtTime(0.06,t+4);}
 function sfxHorn(){beep(220,0.9,'sawtooth',0.18);beep(277,0.9,'sawtooth',0.14);beep(330,0.9,'sawtooth',0.12);}
-function beep(f,d,t='sine',v=0.2){if(!ac||muted)return;const o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}
+function beep(f,d,t='sine',v=0.2){if(!ac||muted)return;const o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+d);o.connect(g).connect(effectsBus);o.start();o.stop(ac.currentTime+d);}
 // ---------- HUD
 const bcv=$('bc2').getContext('2d');
 function drawBoost(){const c=human;const b=c?c.boost:0;bcv.clearRect(0,0,90,90);bcv.lineWidth=10;bcv.strokeStyle='#0008';bcv.beginPath();bcv.arc(45,45,36,0,7);bcv.stroke();
@@ -1155,7 +1166,6 @@ const upd=(dt)=>{
   const sp=human.v.length();$('spd').textContent=Math.round(sp*3.6)+' km/h';drawBoost();
   if(engG&&!muted){engG.gain.value=0.025+(human.in.boost?0.03:0);eng.frequency.value=50+sp*4;}else if(engG)engG.gain.value=0;
   if(bG){const bo=!muted&&human.in.boost&&human.boost>0&&(state==='play'||state==='count');bG.gain.value+=((bo?0.28:0)-bG.gain.value)*0.25;}
-  if(crG&&muted)crG.gain.value=0;
 };
 function updCam(dt){
   const c=human;if(!c)return;
