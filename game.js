@@ -139,7 +139,7 @@ function makeCar(team,human,role,color,model=0){
   const fl=new THREE.Mesh(new THREE.ConeGeometry(0.4,2.2,8),new THREE.MeshBasicMaterial({color:0xffaa22,transparent:true,opacity:0.9}));fl.rotation.x=-Math.PI/2;fl.position.set(0,-0.05,-2.8);fl.visible=false;g.add(fl);
   scene.add(g);
   return {team,human,role,g,fl,p:new THREE.Vector3(),v:new THREE.Vector3(),yaw:0,pitch:0,roll:0,wall:null,wallUp:new THREE.Vector3(0,1,0),wallForward:new THREE.Vector3(0,0,1),boost:33,ground:true,jumps:0,jt:0,flip:0,fdx:0,fdz:0,dead:0,color,
-    in:{x:0,y:0,jump:false,boost:false,drift:false,roll:0},jprev:false,stats:{g:0,s:0,sv:0,d:0},sp:new THREE.Vector3()};
+    in:{x:0,y:0,jump:false,boost:false,drift:false,roll:0},jprev:false,stats:{g:0,s:0,sv:0,d:0,a:0,pts:0,t:0},fAge:99,sp:new THREE.Vector3()};
 }
 const quat=new THREE.Quaternion(),eul=new THREE.Euler(0,0,0,'YXZ');
 const wallMat=new THREE.Matrix4(),wallRight=new THREE.Vector3();
@@ -240,7 +240,7 @@ function kickoff(){
   replayBuffer=[];replayFrames=[];replayClock=0;
   const n=cur.mode||1;const cnt=[0,0];
   cars.forEach(c=>{spawnPos(c,cnt[c.team]++,n);});
-  ball.p.set(0,BR+0.2,0);ball.v.set(0,0,0);lastTouch=null;
+  ball.p.set(0,BR+0.2,0);ball.v.set(0,0,0);lastTouch=null;prevTouch=null;
   state='count';stTimer=3.2;
 }
 // ---------- input
@@ -454,8 +454,9 @@ function stepCar(c,dt){
     c.jt+=dt;
     c.v.y-=G*dt;
     if(c.flip>0)c.fT=(c.fT||0)+dt;
+    c.fAge+=dt;
     if(c.cancel>0){c.cancel-=dt;c.yaw+=Math.PI/0.38*dt*c.hfDir;c.pitch*=Math.exp(-11*dt);c.roll*=Math.exp(-11*dt);}
-    else if(c.flip>0&&c.hf&&c.fT>0.1&&i.y>0.5){c.cancel=0.38;c.flip=0;c.hf=false;if(c.human)sfxWhoosh(1300,0.3,0.18);}
+    else if(c.flip>0&&c.hf&&c.fT>0.1&&i.y>0.5){c.cancel=0.38;c.flip=0;c.hf=false;if(c.human)sfxWhoosh(1300,0.3,0.18);award(c,'HALF FLIP',10);}
     else if(c.flip>0){c.flip-=dt;c.pitch+=c.fdz*12.5*dt;c.roll+=c.fdx*12.5*dt;}
     else if(c.fly>0){c.pitch+=c.spin.x*dt;c.roll+=c.spin.z*dt;c.yaw+=c.spin.x*0.4*dt;}
     else{c.yaw-=i.x*4.6*dt;c.pitch+=-i.y*4.6*dt*-1;c.roll+=i.roll*5.5*dt;}
@@ -468,14 +469,17 @@ function stepCar(c,dt){
         const nn=Math.hypot(c.fdz,c.fdx)||1;
         const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw),rx=Math.cos(c.yaw),rz=-Math.sin(c.yaw);
         c.v.x+=(fx*c.fdz-rx*c.fdx)*10/nn;c.v.z+=(fz*c.fdz-rz*c.fdx)*10/nn;c.v.y=Math.max(c.v.y,4);
-        c.hf=c.fdz<0&&!c.fdx;c.hfDir=Math.sign(i.x)||1;
+        if(c.jt<0.3&&accel&&i.y>0.3&&Math.abs(i.x)>0.3){const ff=Math.sin(c.yaw),fg=Math.cos(c.yaw);c.v.x+=ff*9;c.v.z+=fg*9;award(c,'SPEED FLIP',15);}
+        c.hf=c.fdz<0&&!c.fdx;c.hfDir=Math.sign(i.x)||1;c.fAge=0;
         c.fdx=-c.fdx;
         sfxWhoosh(900,0.35,0.22);
       }else{c.v.y+=10;sfxWhoosh(500,0.2,0.12);}
     }
     const sp=c.v.length();if(sp>60)c.v.multiplyScalar(60/sp);
     c.p.addScaledVector(c.v,dt);
-    if(c.p.y<=0.7){if(c.human&&c.v.y<-6)sfxThud(Math.min(1,-c.v.y/25)*0.6);c.p.y=0.7;c.v.y=0;c.ground=true;c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
+    if(c.p.y<=0.7){if(c.human&&c.v.y<-6)sfxThud(Math.min(1,-c.v.y/25)*0.6);
+      if(c.fAge<0.75&&c.fAge>0.05&&c.v.y<-3&&Math.hypot(c.v.x,c.v.z)>6&&c.wall===null){const ff=Math.sin(c.yaw),fg=Math.cos(c.yaw);const sg=(c.v.x*ff+c.v.z*fg)>=0?1:-1;c.v.x+=ff*sg*13;c.v.z+=fg*sg*13;award(c,'WAVE DASH',20);if(c.human){sfxWhoosh(1100,0.25,0.2);rumble(150,0.3,0.6);}}
+      c.fAge=99;c.p.y=0.7;c.v.y=0;c.ground=true;c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
     if(c.p.y>H-1){c.p.y=H-1;c.v.y=Math.min(0,c.v.y);}
   }
   if(c.ground)c.p.addScaledVector(c.v,dt);
@@ -520,6 +524,13 @@ function carBall(c){
       ball.v.addScaledVector(df,sp*(0.05+0.4*pq));
       ball.v.y+=sp*(0.015+0.2*pq);
       const bs=ball.v.length();if(bs>62)ball.v.multiplyScalar(62/bs);
+      {const nowT=performance.now(),own=c.team===0?-1:1;
+        if(lastTouch&&lastTouch!==c&&nowT-lastTouchT<6000)prevTouch={car:lastTouch,t:lastTouchT};else if(lastTouch===c){}else prevTouch=null;
+        if(ball.p.z*own>L-38&&ball.v.z*own>12&&Math.abs(ball.p.x)<GW+6){award(c,'¡ATAJADA!',50,'#6aff9a');c.stats.sv++;}
+        if(c.flip>0){ball.v.addScaledVector(df,7);award(c,'FLIP HIT',10);}
+        if(!c.ground&&ball.p.y>7&&!c.wall)award(c,'GOLPE AÉREO',20);
+        if(ball.v.z*(-own)>24&&Math.abs(ball.p.x)<GW+4&&ball.p.z*(-own)>L-60){award(c,'¡TIRO AL ARCO!',20,'#ff9a6a');}
+        award(c,'',2);lastTouchT=nowT;}
       c.stats.s++;lastTouch=c;beep(180+Math.min(sp,40)*6,0.07,'square',0.12);if(c.human&&sp>14)rumble(100,0.4,0.8);
     }
   }
@@ -561,7 +572,7 @@ function carCar(){
     }
   }
 }
-function demo(v,by){v.dead=3;by.stats.d++;boom(v.p,0xffaa33,70);boom(v.p,0xff3322,30);beep(90,0.4,'sawtooth',0.25);if(v.human||by.human)rumble(450,1,0.7);}
+function demo(v,by){v.dead=3;by.stats.d++;award(by,'DEMOLICIÓN',25,'#ff6a6a');boom(v.p,0xffaa33,70);boom(v.p,0xff3322,30);beep(90,0.4,'sawtooth',0.25);if(v.human||by.human)rumble(450,1,0.7);}
 // partículas, estelas y confeti
 const parts=[];
 const pGeo=new THREE.BoxGeometry(0.4,0.4,0.4),cGeo=new THREE.PlaneGeometry(0.8,0.5),pMat={};
@@ -577,6 +588,9 @@ function rumble(ms,strong,weak){
   const now=performance.now();if(now-lastRumble<120)return;lastRumble=now;
   try{const gp=getPad();const a=gp&&gp.vibrationActuator;if(a&&a.playEffect)a.playEffect('dual-rumble',{startDelay:0,duration:ms,weakMagnitude:weak,strongMagnitude:strong});}catch(e){}
 }
+let trkT=0;
+function award(c,txt,pts,col){if(!c)return;c.stats.pts+=pts;if(c.human&&txt){const e=$('trk');e.textContent=txt+'  +'+pts;e.style.color=col||'#ffe36a';e.style.opacity=1;trkT=1.6;if(c.stats)c.stats.t++;beep(1040,0.08,'triangle',0.12);setTimeout(()=>beep(1560,0.1,'triangle',0.1),70);}}
+let prevTouch=null,lastTouchT=0;
 // ---------- audio
 let ac=null,eng=null,engG=null;
 function audioInit(){if(ac)return;try{ac=new (window.AudioContext||window.webkitAudioContext)();eng=ac.createOscillator();eng.type='sawtooth';engG=ac.createGain();engG.gain.value=0;eng.connect(engG).connect(ac.destination);eng.start();audioExtra();if(crG)crG.gain.value=0.06;}catch(e){ac=null;}}
@@ -618,7 +632,8 @@ function resumeAfterReplay(){
 }
 // ---------- flow
 function goal(team){
-  score[team]++;if(lastTouch&&lastTouch.team===team)lastTouch.stats.g++;
+  score[team]++;if(lastTouch&&lastTouch.team===team){lastTouch.stats.g++;award(lastTouch,'¡GOL!',100,'#ffffff');
+    if(prevTouch&&prevTouch.car!==lastTouch&&prevTouch.car.team===team&&performance.now()-prevTouch.t<7000){prevTouch.car.stats.a++;award(prevTouch.car,'ASISTENCIA',50,'#7ad0ff');}}
   const scoring=team?'NARANJA':'AZUL';
   const kmh=Math.round(ball.v.length()*3.6);goalKmh=kmh;
   replayFrames=replayBuffer.slice(-32);replayPos=0;
@@ -655,7 +670,10 @@ $('rag').addEventListener('click',()=>{audioInit();$('rs').classList.add('hid');
 $('rmn').addEventListener('click',()=>{$('rs').classList.add('hid');showMenu(tourney&&!tourney.done?'TORNEO en pausa: elegí Continuar torneo':'');});
 function end(){
   const st=human.stats,win=score[0]>score[1];lastCur=cur;
-  const info='Resultado '+score[0]+' - '+score[1]+(cur.mode?' · Bots: '+DIFF[cur.diff].n:'')+' · Goles: '+st.g+' · Toques: '+st.s+' · Demoliciones: '+st.d;
+  let mvp=cars[0];cars.forEach(c=>{if(c.stats.pts>mvp.stats.pts)mvp=c;});
+  const nm=c=>c.human?'VOS':(c.team===0?'Bot azul ':'Bot naranja ')+(cars.indexOf(c)+1);
+  const board=cars.slice().sort((a,b)=>b.stats.pts-a.stats.pts).map(c=>nm(c)+' · '+c.stats.pts+' pts · G'+c.stats.g+' A'+c.stats.a+' At'+c.stats.sv).join('\n');
+  const info='Resultado '+score[0]+' - '+score[1]+(cur.mode?' · Bots: '+DIFF[cur.diff].n:'')+'\nTus puntos: '+st.pts+' · Trucos: '+st.t+' · Demos: '+st.d+(cur.mode?'\nMVP: '+nm(mvp)+'\n'+board:'');
   if(cur.t&&tourney){
     tourney.gf+=score[0];tourney.ga+=score[1];if(win)tourney.w++;else tourney.l++;
     tourney.log.push((win?'GANASTE ':'PERDISTE ')+'vs '+TR.names[tourney.r]+' '+score[0]+'-'+score[1]);tourney.r++;
@@ -708,6 +726,7 @@ const upd=(dt)=>{
   stepParts(dt);
   // pads rotate
   for(const p of pads)p.m.rotation.y+=dt*2;
+  if(trkT>0){trkT-=dt;if(trkT<0.5)$('trk').style.opacity=Math.max(0,trkT/0.5);}
   $('sb').textContent=score[0];$('so').textContent=score[1];$('tm').textContent=cur.mode?(overtime?'+OT':fmt(timeLeft)):'∞';
   const sp=human.v.length();$('spd').textContent=Math.round(sp*3.6)+' km/h';drawBoost();
   if(engG&&!muted){engG.gain.value=0.025+(human.in.boost?0.03:0);eng.frequency.value=50+sp*4;}else if(engG)engG.gain.value=0;
