@@ -1,6 +1,6 @@
 import * as THREE from './three.module.js';
 const $=id=>document.getElementById(id);
-const W=54,L=84,H=26,GW=16,GH=10.5,GD=12,BR=2,G=30;
+const W=70,L=110,H=34,GW=20,GH=13,GD=16,BR=2,G=30;
 const cfg={diff:1,dur:180,color:0x1e6bff,model:0};
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[0,1,2,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
@@ -44,7 +44,7 @@ const l2=new THREE.PointLight(0xff8a1e,1.2,170);l2.position.set(0,20,62);scene.a
 function wall(w,h,x,y,z,ry,col,op){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,side:THREE.DoubleSide}));m.position.set(x,y,z);m.rotation.y=ry;scene.add(m);return m;}
 // Smooth rounded corners connecting the side and end walls.
 function addRoundCorner(sx,sz){
-  const r=8,cx=sx*(W-r),cz=sz*(L-r),verts=[],idx=[],segments=18;
+  const r=10,cx=sx*(W-r),cz=sz*(L-r),verts=[],idx=[],segments=18;
   for(let i=0;i<=segments;i++){
     const a=(Math.PI/2)*(i/segments),x=cx+sx*r*Math.cos(a),z=cz+sz*r*Math.sin(a);
     verts.push(x,0,z,x,H,z);
@@ -96,8 +96,8 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
   crowd.instanceMatrix.needsUpdate=true;if(crowd.instanceColor)crowd.instanceColor.needsUpdate=true;scene.add(crowd);
   // torres de luz en las 4 esquinas
   for(const sx of[-1,1])for(const sz of[-1,1]){
-    const t=new THREE.Mesh(new THREE.CylinderGeometry(0.7,1,46,8),new THREE.MeshLambertMaterial({color:0x333a55}));t.position.set(sx*(W+26),23,sz*(L+22));scene.add(t);
-    const lamp=new THREE.Mesh(new THREE.BoxGeometry(9,3,1),new THREE.MeshBasicMaterial({color:0xfff4c2}));lamp.position.set(sx*(W+26),47,sz*(L+22));lamp.lookAt(0,10,0);scene.add(lamp);
+    const t=new THREE.Mesh(new THREE.CylinderGeometry(0.7,1,54,8),new THREE.MeshLambertMaterial({color:0x333a55}));t.position.set(sx*(W+30),27,sz*(L+26));scene.add(t);
+    const lamp=new THREE.Mesh(new THREE.BoxGeometry(9,3,1),new THREE.MeshBasicMaterial({color:0xfff4c2}));lamp.position.set(sx*(W+30),56,sz*(L+26));lamp.lookAt(0,10,0);scene.add(lamp);
   }
   // anillo de neón alrededor de la cancha y línea central
   const ring=new THREE.Mesh(new THREE.BoxGeometry(W*2+2,0.15,L*2+2),new THREE.MeshBasicMaterial({color:0x143a7a}));ring.position.y=-0.15;scene.add(ring);
@@ -112,16 +112,16 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
   }
   // techo de luces tenue
   const roofL=new THREE.Mesh(new THREE.BoxGeometry(W*2,0.4,2),new THREE.MeshBasicMaterial({color:0x66aaff,transparent:true,opacity:0.6}));
-  for(const z of[-64,-42,-21,0,21,42,64]){const r=roofL.clone();r.position.set(0,H-0.2,z);scene.add(r);}
+  for(const z of[-90,-60,-30,0,30,60,90]){const r=roofL.clone();r.position.set(0,H-0.2,z);scene.add(r);}
   // paneles luminosos alrededor del campo, con marcadores de zona
   for(const side of[-1,1]){
     const rail=new THREE.Mesh(new THREE.BoxGeometry(0.35,1.4,L*1.45),new THREE.MeshBasicMaterial({color:side<0?0x247bff:0xff9838,transparent:true,opacity:0.78}));
     rail.position.set(side*(W-1.2),1.0,0);scene.add(rail);
     for(let k=-3;k<=3;k++){
       const placard=new THREE.Mesh(new THREE.BoxGeometry(0.55,2.2,13),new THREE.MeshBasicMaterial({color:(k+side)%2?0x14264b:0x1c315c}));
-      placard.position.set(side*(W-1.0),2.1,k*22);scene.add(placard);
+      placard.position.set(side*(W-1.0),2.1,k*28);scene.add(placard);
       const stripe=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.16,10),new THREE.MeshBasicMaterial({color:k%2?0x43c7ff:0xffd45c}));
-      stripe.position.set(side*(W-0.65),2.1,k*22);scene.add(stripe);
+      stripe.position.set(side*(W-0.65),2.1,k*28);scene.add(stripe);
     }
   }
   // dos pantallas grandes de estadio, con marca propia
@@ -133,9 +133,9 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
   bctx.fillStyle='#8eeaff';bctx.font='bold 20px Arial';bctx.fillText('ACELERÁ · SALTÁ · HACÉ EL GOL',256,122);
   const boardTex=new THREE.CanvasTexture(boardCanvas);
   for(const endSide of[-1,1]){
-    const board=new THREE.Mesh(new THREE.PlaneGeometry(24,7.5),new THREE.MeshBasicMaterial({map:boardTex,side:THREE.DoubleSide}));
-    board.position.set(0,30,endSide*(L+GD+13));scene.add(board);
-    const base=new THREE.Mesh(new THREE.BoxGeometry(25,0.8,1),new THREE.MeshBasicMaterial({color:0x18243d}));base.position.set(0,25.5,endSide*(L+GD+13));scene.add(base);
+    const board=new THREE.Mesh(new THREE.PlaneGeometry(30,9),new THREE.MeshBasicMaterial({map:boardTex,side:THREE.DoubleSide}));
+    board.position.set(0,38,endSide*(L+GD+16));scene.add(board);
+    const base=new THREE.Mesh(new THREE.BoxGeometry(31,0.8,1),new THREE.MeshBasicMaterial({color:0x18243d}));base.position.set(0,32.5,endSide*(L+GD+16));scene.add(base);
   }
   // balizas luminosas en los cuatro vértices y líneas de zona
   for(const sx of[-1,1])for(const sz of[-1,1]){
@@ -153,8 +153,8 @@ scene.add(ball.m);
 // boost pads
 const pads=[];
 function addPad(x,z,big){const m=new THREE.Mesh(new THREE.CylinderGeometry(big?2.2:1.2,big?2.2:1.2,big?1.2:0.4,16),new THREE.MeshBasicMaterial({color:0xffcc22}));m.position.set(x,big?0.6:0.2,z);scene.add(m);pads.push({m,x,z,big,t:0});}
-[[-46,-74],[46,-74],[-46,74],[46,74]].forEach(a=>addPad(a[0],a[1],true));
-[[0,-50],[0,50],[-32,0],[32,0],[0,-26],[0,26]].forEach(a=>addPad(a[0],a[1],false));
+[[-60,-96],[60,-96],[-60,96],[60,96]].forEach(a=>addPad(a[0],a[1],true));
+[[0,-66],[0,66],[-42,0],[42,0],[0,-36],[0,36]].forEach(a=>addPad(a[0],a[1],false));
 // ---------- cars
 const cars=[];
 const MODELS=[{w:2,h:0.7,l:3.6,wing:1},{w:2.2,h:0.5,l:4,wing:0,stripe:0xffffff},{w:2.2,h:0.95,l:3.4,wing:1},{w:1.8,h:0.55,l:4.2,wing:1,stripe:0xffffff},{w:2.3,h:1.1,l:3.2,wing:0,stripe:0xffd024},{w:2.4,h:0.8,l:3.8,wing:1,stripe:0x111111}];
@@ -275,9 +275,9 @@ let replayBuffer=[],replayFrames=[],replayClock=0,replayPos=0,goalAfterReplay=[]
 const tv=new THREE.Vector3(),tv2=new THREE.Vector3(),tv3=new THREE.Vector3();
 function spawnPos(c,i,n){
   const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-10,10]:[-14,0,14];
-  c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?58:i===1?52:56));
-  if(n===3)c.p.z=s*(i===1?64:50);
-  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.wallUp.set(0,1,0);c.ground=true;c.jumps=0;c.flip=0;c.flipResetLock=false;c.fAge=99;c.lastJumpTap=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;
+  c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?76:i===1?68:72));
+  if(n===3)c.p.z=s*(i===1?84:62);
+  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.wallUp.set(0,1,0);c.ground=true;c.jumps=0;c.flip=0;c.flipResetLock=false;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;
 }
 function newMatch(){
   cars.forEach(c=>scene.remove(c.g));cars.length=0;
@@ -298,7 +298,7 @@ function kickoff(){
   replayBuffer=[];replayFrames=[];replayClock=0;
   const n=cur.mode||1;const cnt=[0,0];
   cars.forEach(c=>{spawnPos(c,cnt[c.team]++,n);});
-  ball.p.set(0,BR+0.2,0);ball.v.set(0,0,0);lastTouch=null;prevTouch=null;
+  ball.p.set(0,BR+0.2,0);ball.v.set(0,0,0);ball.lastBackboard=0;lastTouch=null;prevTouch=null;
   state='count';stTimer=3.2;
 }
 // ---------- input
@@ -524,9 +524,11 @@ function stepCar(c,dt){
       if(Math.abs(i.x)>0.3||Math.abs(i.y)>0.3){
         c.flip=0.5;c.cancel=0;c.fT=0;
         c.fdz=Math.abs(i.y)>0.3?Math.sign(i.y):0;c.fdx=Math.abs(i.x)>0.3?Math.sign(i.x):0;
+        const musty=i.y<-0.55&&ball.p.y>c.p.y+0.25&&ball.p.distanceTo(c.p)<5.3;
         const nn=Math.hypot(c.fdz,c.fdx)||1;
         const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw),rx=Math.cos(c.yaw),rz=-Math.sin(c.yaw);
-        c.v.x+=(fx*c.fdz-rx*c.fdx)*10/nn;c.v.z+=(fz*c.fdz-rz*c.fdx)*10/nn;c.v.y=Math.max(c.v.y,4);
+        c.v.x+=(fx*c.fdz-rx*c.fdx)*(musty?15:10)/nn;c.v.z+=(fz*c.fdz-rz*c.fdx)*(musty?15:10)/nn;c.v.y=Math.max(c.v.y,musty?7:4);
+        if(musty)c.mustyUntil=performance.now()+550;
         if(c.jt<0.3&&accel&&i.y>0.3&&Math.abs(i.x)>0.3){const ff=Math.sin(c.yaw),fg=Math.cos(c.yaw);c.v.x+=ff*9;c.v.z+=fg*9;award(c,'SPEED FLIP',15);}
         c.hf=c.fdz<0&&!c.fdx;c.hfDir=Math.sign(i.x)||1;c.fAge=0;
         c.fdx=-c.fdx;
@@ -544,7 +546,7 @@ function stepCar(c,dt){
       // Simplified recovery: a poor angle loses speed, drift makes it more forgiving.
       const upright=Math.cos(c.pitch)*Math.cos(c.roll);
       if(upright<0.65){const keep=i.drift?0.86:0.70;c.v.x*=keep;c.v.z*=keep;}
-      c.fAge=99;c.flipResetLock=false;c.p.y=0.7;c.v.y=0;c.ground=true;c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
+      c.fAge=99;c.flipResetLock=false;c.mustyUntil=0;c.p.y=0.7;c.v.y=0;c.ground=true;c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
     if(c.p.y>H-1){c.p.y=H-1;c.v.y=Math.min(0,c.v.y);}
   }
   if(c.ground)c.p.addScaledVector(c.v,dt);
@@ -590,12 +592,29 @@ function carBall(c){
       ball.v.addScaledVector(df,-(1.05+0.5*pw)*vn);
       ball.v.addScaledVector(df,sp*(0.05+0.4*pq));
       ball.v.y+=sp*(0.015+0.2*pq);
-      const bs=ball.v.length();if(bs>62)ball.v.multiplyScalar(62/bs);
+      // El flick sólo impulsa la pelota si hay contacto real durante el flip.
+      if(c.mustyUntil>performance.now()&&c.flip>0){
+        ball.v.x+=Math.sin(c.yaw)*14;ball.v.z+=Math.cos(c.yaw)*14;ball.v.y+=9;
+        c.mustyUntil=0;award(c,'MUSTY FLICK',35,'#ffd36a');if(c.human)sfxWhoosh(1450,0.35,0.24);
+      }
+      // Pinch: impacto comprimido entre el auto y una pared lateral/de fondo.
+      let pinchDir=null,closing=0;
+      if(Math.abs(ball.p.x)>W-BR-1.25&&Math.abs(c.p.x)<W-0.5){
+        const side=Math.sign(ball.p.x);closing=c.v.x*side;
+        if(closing>12)pinchDir=new THREE.Vector3(-side,0,0);
+      }else if(Math.abs(ball.p.z)>L-BR-1.25&&!(Math.abs(ball.p.x)<GW+1&&ball.p.y<GH+1)&&Math.abs(c.p.z)<L-0.5){
+        const side=Math.sign(ball.p.z);closing=c.v.z*side;
+        if(closing>12)pinchDir=new THREE.Vector3(0,0,-side);
+      }
+      if(pinchDir){const rebound=22+Math.min(26,closing*0.8);ball.v.addScaledVector(pinchDir,Math.max(0,rebound-ball.v.dot(pinchDir)));if(performance.now()-(c.pinchT||0)>700){award(c,'WALL PINCH',35,'#63eaff');c.pinchT=performance.now();if(c.human)sfxThud(0.85);}}
+      const bs=ball.v.length();if(bs>78)ball.v.multiplyScalar(78/bs);
       {const nowT=performance.now(),own=c.team===0?-1:1;
         if(lastTouch&&lastTouch!==c&&nowT-lastTouchT<6000)prevTouch={car:lastTouch,t:lastTouchT};else if(lastTouch===c){}else prevTouch=null;
         if(ball.p.z*own>L-38&&ball.v.z*own>12&&Math.abs(ball.p.x)<GW+6){award(c,'¡ATAJADA!',50,'#6aff9a');c.stats.sv++;}
         if(c.flip>0){ball.v.addScaledVector(df,7);award(c,'FLIP HIT',10);}
-        if(!c.ground&&ball.p.y>7&&!c.wall)award(c,'GOLPE AÉREO',20);
+        if(!c.ground&&ball.p.y>GH*0.55&&!c.wall)award(c,'GOLPE AÉREO',20);
+        // Reconoce una devolución aérea luego de un rebote en el tablero.
+        if(!c.ground&&ball.lastBackboard&&nowT-ball.lastBackboard<2200&&ball.backboardSide===own&&ball.p.y>GH*0.65&&ball.v.z*own<-20){award(c,'PSYCHO SHOT',45,'#ff78d5');ball.lastBackboard=0;}
         if(ball.v.z*(-own)>24&&Math.abs(ball.p.x)<GW+4&&ball.p.z*(-own)>L-60){award(c,'¡TIRO AL ARCO!',20,'#ff9a6a');}
         award(c,'',2);lastTouchT=nowT;}
       c.stats.s++;lastTouch=c;beep(180+Math.min(sp,40)*6,0.07,'square',0.12);if(c.human&&sp>14)rumble(100,0.4,0.8);
@@ -615,7 +634,7 @@ function stepBall(dt){
     if(ball.p.x<-GW+BR){ball.p.x=-GW+BR;if(ball.v.x<0)ball.v.x*=-e;}
     if(ball.p.y>GH-BR){ball.p.y=GH-BR;if(ball.v.y>0)ball.v.y*=-e;}
     if(az>L+GD-BR){ball.p.z=sz*(L+GD-BR);ball.v.z*=-0.3;}
-  }else if(az>L-BR&&!mouth){ball.p.z=sz*(L-BR);if(Math.sign(ball.v.z)===sz)ball.v.z*=-e;}
+  }else if(az>L-BR&&!mouth){ball.p.z=sz*(L-BR);if(Math.sign(ball.v.z)===sz){if(ball.p.y>GH-BR&&Math.abs(ball.p.x)<GW+5){ball.lastBackboard=performance.now();ball.backboardSide=sz;}ball.v.z*=-e;}}
   if(ball.p.x>W-BR){ball.p.x=W-BR;if(ball.v.x>0)ball.v.x*=-e;}
   if(ball.p.x<-W+BR){ball.p.x=-W+BR;if(ball.v.x<0)ball.v.x*=-e;}
   if(ball.v.length()>24)ballTrail();
