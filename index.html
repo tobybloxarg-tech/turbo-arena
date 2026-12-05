@@ -59,6 +59,37 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 .rsb .big{min-width:200px;text-align:center}
 #dif{position:absolute;left:64px;top:14px;font-size:13px;font-weight:800;padding:5px 9px;border-radius:8px;background:#0008}
 #trk{position:absolute;top:44%;width:100%;text-align:center;font-size:min(24px,5vw);font-weight:900;font-style:italic;opacity:0;text-shadow:0 3px 8px #000;pointer-events:none}
+/* Turbo Arena: interfaz competitiva propia, inspirada en juegos de fútbol arcade */
+#menu{isolation:isolate;background:linear-gradient(90deg,rgba(3,8,20,.99) 0%,rgba(4,11,27,.96) 37%,rgba(4,11,27,.72) 68%,rgba(4,11,27,.22) 100%),radial-gradient(ellipse at 78% 48%,rgba(20,108,212,.18),transparent 50%);align-items:flex-start;justify-content:center;padding:clamp(16px,4vw,44px);gap:12px}
+#menu::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.25;background:repeating-linear-gradient(135deg,transparent 0 54px,rgba(111,190,255,.11) 55px 56px,transparent 57px 112px),linear-gradient(90deg,transparent 0 32%,rgba(43,147,255,.1) 32.1%,transparent 32.5%)}
+#menu::after{content:"";position:absolute;top:0;left:0;width:100%;height:4px;pointer-events:none;background:linear-gradient(90deg,#42d7ff 0%,#247cff 32%,transparent 62%,#ff922e 100%)}
+#menu>*{position:relative;z-index:1}
+#logo{font-size:clamp(32px,5vw,48px);font-weight:1000;letter-spacing:4px;line-height:1;text-shadow:0 3px 20px #2c9eff55;color:#f5f9ff}
+#logo span{color:#40ceff;text-shadow:0 0 20px #168dff88}
+#logo::after{content:"// CAR SOCCER  •  ARCADE COMPETITIVO";display:block;margin-top:9px;color:#92abc8;font-size:10px;letter-spacing:3px;font-weight:800}
+#res{color:#ffd278;text-shadow:0 0 12px #ff9b2e55;letter-spacing:.4px}
+.panel{width:min(370px,90vw);gap:7px;padding:12px;background:linear-gradient(145deg,rgba(9,22,43,.87),rgba(5,11,24,.68));border-left:2px solid #35c9ff88;border-top:1px solid #a9dfff22;border-bottom:1px solid #a9dfff14;box-shadow:12px 18px 45px #0005;backdrop-filter:blur(5px)}
+.big{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:12px 16px;border:1px solid #6e91b944;border-left:3px solid #248bce;background:linear-gradient(100deg,rgba(21,48,82,.94),rgba(9,23,43,.94));border-radius:2px;color:#edf7ff;font-size:16px;font-weight:900;letter-spacing:1.2px;text-shadow:0 1px 3px #0008;transition:background .14s,border-color .14s,transform .14s,filter .14s}
+#menu .big:not(.back)::after{content:"›";font-size:25px;line-height:14px;color:#71dfff;opacity:.82}
+.big.pri{background:linear-gradient(100deg,#149ee7,#1762c5);border-color:#57d9ff;border-left:4px solid #8cecff;color:#fff;box-shadow:0 5px 20px #087dde44;font-size:19px;letter-spacing:2px}
+.big.pri::after{color:#fff!important}
+#pp [data-m="c"],#pp [data-m="t"]{background:linear-gradient(100deg,#ac5b1b,#6c351c);border-left-color:#ffad4d;border-color:#db8b46;color:#fff2dc}
+#menu .big.back{justify-content:center;border-color:#526b86;background:rgba(7,15,29,.8);color:#a9c1d8;font-size:13px;letter-spacing:1px}
+#menu .big:hover{filter:brightness(1.17);transform:translateX(3px);border-color:#72dbff}
+#menu .big.pri:hover{filter:brightness(1.1)}
+#menu .opt{border:1px solid #6a86a955;border-radius:2px;background:rgba(13,31,55,.9);color:#dceeff;font-size:14px}
+#menu .opt.on{background:linear-gradient(135deg,#167fc8,#1254a9);border-color:#62d8ff;box-shadow:0 0 12px #198cdb44}
+#menu .lbl{color:#9eb9d5;font-size:12px;font-weight:800;letter-spacing:.5px;text-transform:uppercase}
+#playerName{border-radius:2px;background:#061326;border-color:#39719a}
+#playerName:focus{border-color:#48d7ff;box-shadow:0 0 12px #26aaff55}
+#menu>p{max-width:min(370px,90vw);padding:8px 10px;border-left:2px solid #ff9a3f;background:linear-gradient(90deg,#071323bb,transparent);color:#92a8c1!important;line-height:1.55}
+#menu .padf{outline:2px solid #70dfff;outline-offset:1px;box-shadow:0 0 18px #36caff88}
+#menu{touch-action:pan-y;-webkit-overflow-scrolling:touch}
+#menu .panel{max-height:60vh;max-height:60dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;flex:0 1 auto}
+#menu .panel > *{flex-shrink:0}
+#pt,#po{width:min(370px,90vw)}
+@media(max-height:500px){#menu{justify-content:flex-start;gap:4px;padding-top:10px;padding-bottom:10px}#logo{font-size:26px}#logo::after{margin-top:3px;font-size:9px}#res{margin:0;min-height:0}#menu .panel{max-height:72vh;max-height:72dvh}#menu>p{display:none}}
+@media(max-width:600px){#menu{padding:16px 12px;gap:9px;background:linear-gradient(90deg,rgba(3,8,20,.97),rgba(3,8,20,.58)),radial-gradient(ellipse at 75% 25%,rgba(18,94,190,.3),transparent 55%)}#logo{font-size:32px;letter-spacing:3px}.panel{padding:9px;width:min(370px,94vw)}.big{min-height:44px;padding:10px 13px;font-size:14px}.big.pri{font-size:17px}#menu>p{font-size:10px!important}}
 </style>
 </head>
 <body>
