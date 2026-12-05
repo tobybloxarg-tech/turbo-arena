@@ -2,11 +2,16 @@ import * as THREE from './three.module.js';
 const $=id=>document.getElementById(id);
 const W=70,L=110,H=34,GW=20,GH=13,GD=16,BR=2,G=30;
 const cfg={diff:1,dur:180,color:0x1e6bff,model:0};
-let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null;
+let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,playerName='Jugador';
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[0,1,2,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
 function opt(id,f){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.remove('on'));b.classList.add('on');f(Number(b.dataset.v));});}
 opt('gt',v=>cfg.dur=v);opt('gs',v=>{muted=!v;});
+try{playerName=(localStorage.getItem('ta-player-name')||'Jugador').trim().slice(0,18)||'Jugador';}catch(e){}
+const nameInput=$('playerName');nameInput.value=playerName;
+nameInput.addEventListener('input',()=>{playerName=nameInput.value.trim().slice(0,18)||'Jugador';try{localStorage.setItem('ta-player-name',playerName);}catch(e){}});
+nameInput.addEventListener('focus',()=>{if(nameInput.value==='Jugador')nameInput.select();});
+nameInput.addEventListener('blur',()=>{nameInput.value=playerName;});
 $('po').addEventListener('click',e=>{
   const preset=e.target.closest('[data-gfx]'),sh=e.target.closest('[data-shadow]'),ef=e.target.closest('[data-fx]');
   if(preset){graphicsMode=preset.dataset.gfx;shadowMode=graphicsMode==='real'?'dynamic':'simple';effectsOn=graphicsMode!=='off';applyGraphics();}
@@ -412,7 +417,7 @@ renderer.domElement.addEventListener('pointermove',e=>{
 },{passive:false});
 const endCam=e=>{if(camPointer&&camPointer.id===e.pointerId)camPointer=null;};
 renderer.domElement.addEventListener('pointerup',endCam);renderer.domElement.addEventListener('pointercancel',endCam);
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyC')toggleBallCam();if(e.code==='KeyM')muted=!muted;if(e.code==='KeyR'&&cur.training)resetTraining();if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();});
+addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;keys[e.code]=true;if(e.code==='KeyC')toggleBallCam();if(e.code==='KeyM')muted=!muted;if(e.code==='KeyR'&&cur.training)resetTraining();if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 const st=$('stick'),kn=$('knob');let sid=null;
 function stickMove(e){const r=st.getBoundingClientRect();let dx=(e.clientX-(r.left+70))/50,dy=(e.clientY-(r.top+70))/50;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}
@@ -938,16 +943,18 @@ function startGoalReplay(){
 function goal(team){
   const pinchGoal=ball.pinchAt&&performance.now()-ball.pinchAt<8000&&ball.pinchCar&&ball.pinchCar.team===team;
   if(pinchGoal){award(ball.pinchCar,ball.pinchType+' AL ARCO',100,'#63eaff');ball.pinchAt=0;}
-  if(cur.training){state='goal';stTimer=0.9;const text=pinchGoal?'¡'+ball.pinchType+' AL ARCO! · ¡Gol de pinch!':'¡GOL!';$('trinfo').textContent=text+' · Reiniciando la práctica…';msg(text);beep(700,0.25,'sine',0.2);return;}
+  if(cur.training){state='goal';stTimer=2;goalReplayPending=false;const name=lastTouch&&lastTouch.human?playerName:'Autor desconocido';const speed=Math.round(ball.v.length()*3.6);const text=pinchGoal?'¡'+ball.pinchType+' AL ARCO!':'¡GOL!';$('trinfo').textContent=text+' · Reiniciando la práctica…';msg(text+'\n'+name+'\n'+speed+' km/h');beep(700,0.25,'sine',0.2);return;}
   score[team]++;if(lastTouch&&lastTouch.team===team){lastTouch.stats.g++;award(lastTouch,'¡GOL!',100,'#ffffff');
     if(prevTouch&&prevTouch.car!==lastTouch&&prevTouch.car.team===team&&performance.now()-prevTouch.t<7000){prevTouch.car.stats.a++;award(prevTouch.car,'ASISTENCIA',50,'#7ad0ff');}}
   goalTeam=team;
   const scoring=team?'NARANJA':'AZUL';
+  const scorer=lastTouch?(lastTouch.human?playerName:'Bot '+(lastTouch.team?'naranja':'azul')+' '+(cars.filter(c=>c.team===lastTouch.team).indexOf(lastTouch)+1)):'Autor desconocido';
+  const goalHeadline=lastTouch&&lastTouch.team!==team?'¡GOL EN CONTRA!':lastTouch?'¡'+scorer+' METIÓ GOL!':'¡GOL DEL '+scoring+'!';
   const kmh=Math.round(ball.v.length()*3.6);goalKmh=kmh;
   replayBuffer.push({cars:cars.map(c=>({p:c.p.clone(),q:c.g.quaternion.clone(),visible:c.g.visible})),ball:ball.p.clone(),bq:ball.m.quaternion.clone()});
   replayFrames=replayBuffer.slice(-90);replayPos=0;goalReplayPending=replayFrames.length>4;
   state='goal';stTimer=2.2;
-  msg((pinchGoal?('¡'+ball.pinchType+' AL ARCO!\n'):'')+'¡EL '+scoring+' METIÓ GOL!\n'+score[0]+'  —  '+score[1]+'  ·  '+kmh+' km/h',team?'#ff9a2e':'#4a8dff');$('msg').classList.add('goal-celebration');
+  msg(goalHeadline+(lastTouch&&lastTouch.team===team?'':'\n'+scorer)+'\n'+kmh+' km/h',team?'#ff9a2e':'#4a8dff');$('msg').classList.add('goal-celebration');
   cars.forEach(c=>{c.dead=0;c.g.visible=true;c.wall=null;c.wallCool=3;c.turtle=false;c.recovering=false;c.cancel=0;c.flip=0;c.fly=3;c.ground=false;c.p.y+=0.6;c.v.x+=(Math.random()-0.5)*26;c.v.z+=(Math.random()-0.5)*26;c.v.y=14+Math.random()*12;c.spin={x:(Math.random()-0.5)*14,z:(Math.random()-0.5)*14};boom(c.p,team?0xff8a1e:0x1e6bff,10);});
   confettiBurst(team);rumble(600,1,1);
   boom(ball.p,team?0xff8a1e:0x1e6bff,80);beep(520,0.5,'square',0.25);setTimeout(()=>beep(780,0.6,'square',0.25),250);sfxHorn();sfxCheer();
