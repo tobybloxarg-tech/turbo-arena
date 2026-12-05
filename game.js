@@ -300,7 +300,7 @@ function kickoff(){
   replayBuffer=[];replayFrames=[];replayClock=0;
   const n=cur.mode||1;const cnt=[0,0];
   cars.forEach(c=>{spawnPos(c,cnt[c.team]++,n);});
-  ball.p.set(0,BR+0.2,0);ball.v.set(0,0,0);ball.lastBackboard=0;lastTouch=null;prevTouch=null;
+  ball.p.set(0,BR+0.2,0);ball.v.set(0,0,0);ball.lastBackboard=0;ball.pinchAt=0;ball.pinchCar=null;ball.pinchType='';lastTouch=null;prevTouch=null;
   state='count';stTimer=3.2;
 }
 // ---------- input
@@ -650,15 +650,30 @@ function carBall(c){
         c.mustyUntil=0;award(c,'MUSTY FLICK',35,'#ffd36a');if(c.human)sfxWhoosh(1450,0.35,0.24);
       }
       // Pinch: impacto comprimido entre el auto y una pared lateral/de fondo.
-      let pinchDir=null,closing=0;
-      if(Math.abs(ball.p.x)>W-BR-1.25&&Math.abs(c.p.x)<W-0.5){
-        const side=Math.sign(ball.p.x);closing=c.v.x*side;
-        if(closing>12)pinchDir=new THREE.Vector3(-side,0,0);
-      }else if(Math.abs(ball.p.z)>L-BR-1.25&&!(Math.abs(ball.p.x)<GW+1&&ball.p.y<GH+1)&&Math.abs(c.p.z)<L-0.5){
-        const side=Math.sign(ball.p.z);closing=c.v.z*side;
-        if(closing>12)pinchDir=new THREE.Vector3(0,0,-side);
+      let pinchDir=null,closing=0,pinchName='WALL PINCH';
+      const ownDir=c.team===0?1:-1;
+      const sideX=Math.sign(ball.p.x)||1,sideZ=Math.sign(ball.p.z)||1;
+      const nearX=Math.abs(ball.p.x)>W-BR-1.25,nearZ=Math.abs(ball.p.z)>L-BR-1.25&&!(Math.abs(ball.p.x)<GW+1&&ball.p.y<GH+1);
+      if(nearX&&nearZ&&Math.abs(c.p.x)<W-0.5&&Math.abs(c.p.z)<L-0.5){
+        closing=Math.max(c.v.x*sideX,c.v.z*sideZ);
+        if(closing>12){pinchName='CORNER PINCH';pinchDir=new THREE.Vector3(-sideX*0.48,0,ownDir*0.88);pinchDir.normalize();}
+      }else if(nearX&&Math.abs(c.p.x)<W-0.5){
+        closing=c.v.x*sideX;
+        if(closing>12){pinchName=cur.training==='kuxir'?'KUXIR PINCH':'WALL PINCH';pinchDir=new THREE.Vector3(-sideX*0.55,0,ownDir*0.84).normalize();}
+      }else if(nearZ&&Math.abs(c.p.z)<L-0.5){
+        closing=c.v.z*sideZ;
+        if(closing>12){pinchName='BACKBOARD PINCH';pinchDir=new THREE.Vector3(0,0,ownDir);}
+      }else if(ball.p.y>H-BR-1.1&&c.p.y>H-5&&c.v.length()>12){
+        closing=c.v.length();pinchName='CEILING PINCH';pinchDir=new THREE.Vector3(c.v.x, -Math.abs(c.v.y)-8, ownDir*18).normalize();
+      }else if(ball.p.y<BR+0.2&&c.ground&&c.v.length()>30&&(cur.training==='groundpinch'||Math.abs(c.v.z)>27)){
+        closing=c.v.length();pinchName='GROUND PINCH';pinchDir=new THREE.Vector3(c.v.x*0.18,0,ownDir).normalize();
       }
-      if(pinchDir){const rebound=22+Math.min(26,closing*0.8);ball.v.addScaledVector(pinchDir,Math.max(0,rebound-ball.v.dot(pinchDir)));if(performance.now()-(c.pinchT||0)>700){award(c,'WALL PINCH',35,'#63eaff');c.pinchT=performance.now();if(c.human)sfxThud(0.85);}}
+      if(pinchDir){
+        const rebound=(cur.training==='kuxir'||cur.training&&cur.training.endsWith('pinch'))?48:30+Math.min(24,closing*0.65);
+        ball.v.addScaledVector(pinchDir,Math.max(0,rebound-ball.v.dot(pinchDir)));
+        const now=performance.now();ball.pinchAt=now;ball.pinchCar=c;ball.pinchType=pinchName;
+        if(now-(c.pinchT||0)>700){award(c,pinchName,35,'#63eaff');c.pinchT=now;if(c.human)sfxThud(0.85);}
+      }
       const bs=ball.v.length();if(bs>78)ball.v.multiplyScalar(78/bs);
       {const nowT=performance.now(),own=c.team===0?-1:1;
         if(lastTouch&&lastTouch!==c&&nowT-lastTouchT<6000)prevTouch={car:lastTouch,t:lastTouchT};else if(lastTouch===c){}else prevTouch=null;
@@ -770,14 +785,16 @@ function resumeAfterReplay(){
 }
 // ---------- flow
 function goal(team){
-  if(cur.training){state='goal';stTimer=0.9;$('trinfo').textContent='¡GOL! · Reiniciando la práctica…';beep(700,0.25,'sine',0.2);return;}
+  const pinchGoal=ball.pinchAt&&performance.now()-ball.pinchAt<8000&&ball.pinchCar&&ball.pinchCar.team===team;
+  if(pinchGoal){award(ball.pinchCar,ball.pinchType+' AL ARCO',100,'#63eaff');ball.pinchAt=0;}
+  if(cur.training){state='goal';stTimer=0.9;const text=pinchGoal?'¡'+ball.pinchType+' AL ARCO! · ¡Gol de pinch!':'¡GOL!';$('trinfo').textContent=text+' · Reiniciando la práctica…';msg(text);beep(700,0.25,'sine',0.2);return;}
   score[team]++;if(lastTouch&&lastTouch.team===team){lastTouch.stats.g++;award(lastTouch,'¡GOL!',100,'#ffffff');
     if(prevTouch&&prevTouch.car!==lastTouch&&prevTouch.car.team===team&&performance.now()-prevTouch.t<7000){prevTouch.car.stats.a++;award(prevTouch.car,'ASISTENCIA',50,'#7ad0ff');}}
   const scoring=team?'NARANJA':'AZUL';
   const kmh=Math.round(ball.v.length()*3.6);goalKmh=kmh;
   replayFrames=replayBuffer.slice(-32);replayPos=0;
   state=replayFrames.length>4?'replay':'goal';stTimer=state==='replay'?replayFrames.length*0.08:2.5;
-  msg((state==='replay'?'REPETICIÓN\nGOL DE '+scoring:'¡GOL DE '+scoring+'!')+'\n'+kmh+' km/h',team?'#ff9a2e':'#4a8dff');
+  msg((pinchGoal?('¡'+ball.pinchType+' AL ARCO!\n'):'')+(state==='replay'?'REPETICIÓN\nGOL DE '+scoring:'¡GOL DE '+scoring+'!')+'\n'+kmh+' km/h',pinchGoal?'#63eaff':(team?'#ff9a2e':'#4a8dff'));
   cars.forEach(c=>{c.fly=3;c.ground=false;c.p.y+=0.6;c.v.x+=(Math.random()-0.5)*26;c.v.z+=(Math.random()-0.5)*26;c.v.y=14+Math.random()*12;c.spin={x:(Math.random()-0.5)*14,z:(Math.random()-0.5)*14};boom(c.p,team?0xff8a1e:0x1e6bff,10);});
   goalAfterReplay=cars.map(c=>({p:c.p.clone(),v:c.v.clone(),yaw:c.yaw,spin:{...c.spin},fly:c.fly}));
   confettiBurst(team);rumble(600,1,1);
@@ -830,6 +847,11 @@ const TRAINING={
  free:{name:'LIBRE',hint:'Practicá lo que quieras · R o REINICIAR para resetear.'},
  psycho:{name:'PSYCHO SHOT',hint:'La pelota viene del tablero: saltá y pegale de aire hacia el arco rival.'},
  pinch:{name:'WALL PINCH',hint:'Acelerá contra la pelota junto a la pared para dispararla con el rebote.'},
+ kuxir:{name:'KUXIR PINCH',hint:'Entrá diagonal a la pelota pegada a la pared lateral y mandala al arco rival.'},
+ groundpinch:{name:'GROUND PINCH',hint:'Pegale fuerte a la pelota contra el piso para sacar un tiro bajo y rápido.'},
+ cornerpinch:{name:'CORNER PINCH',hint:'Buscá el ángulo de la esquina: pared lateral + fondo para un rebote diagonal.'},
+ backboardpinch:{name:'BACKBOARD PINCH',hint:'Apretá la pelota contra el tablero y aprovechá el rebote hacia adelante.'},
+ ceilingpinch:{name:'CEILING PINCH',hint:'Llevá la pelota al techo y presionala con un toque aéreo hacia el arco.'},
  musty:{name:'MUSTY FLICK',hint:'Con la pelota arriba y cerca: saltá y hacé el segundo salto hacia atrás.'},
  aerial:{name:'AÉREO AL ARCO',hint:'Saltá, orientá el auto y usá turbo para pegarle en el aire.'},
  wave:{name:'WAVE DASH',hint:'Saltá hacia adelante y aterrizá con velocidad para encadenar un wave dash.'}
@@ -839,13 +861,21 @@ function resetTraining(){
   const t=TRAINING[cur.training]||TRAINING.free;
   cars.forEach(c=>{if(!c.human)scene.remove(c.g)});
   const c=human;c.dead=0;c.wall=null;c.wallCool=0;c.g.visible=true;c.v.set(0,0,0);c.pitch=c.roll=0;c.yaw=0;c.ground=true;c.boost=100;c.flip=0;c.cancel=0;c.hf=false;c.fAge=99;c.fT=0;c.fly=0;c.jumps=1;c.jt=0;c.jt2=0;c.aerial=false;c.botFlip=false;c.stuck=false;c.stuckT=0;c.mustyUntil=0;c.flipResetLock=false;c.in.jump=false;c.in.boost=false;c.in.drift=false;c.in.x=c.in.y=c.in.roll=0;
-  ball.v.set(0,0,0);ball.lastBackboard=0;ball.backboardSide=0;ball.pv={x:0,y:0,z:0};lastTouch=null;prevTouch=null;score=[0,0];pads.forEach(p=>{p.t=0;p.m.visible=true;});
+  ball.v.set(0,0,0);ball.lastBackboard=0;ball.pinchAt=0;ball.pinchCar=null;ball.pinchType='';ball.backboardSide=0;ball.pv={x:0,y:0,z:0};lastTouch=null;prevTouch=null;score=[0,0];pads.forEach(p=>{p.t=0;p.m.visible=true;});
   if(cur.training==='psycho'){
     c.p.set(0,0.7,-L+18);c.yaw=0;
     ball.p.set(0,GH+1.4,-L+BR+1.8);ball.v.set(0,1,24);ball.lastBackboard=performance.now();ball.backboardSide=-1;
-  }else if(cur.training==='pinch'){
-    c.p.set(W-12,0.7,0);c.yaw=Math.PI/2;
-    ball.p.set(W-BR-0.35,BR,0);ball.v.set(0,0,0);
+  }else if(cur.training==='pinch'||cur.training==='kuxir'){
+    c.p.set(W-12,0.7,-24);c.yaw=0.42;c.v.set(11,0,23);
+    ball.p.set(W-BR-0.35,BR,-15);ball.v.set(0,0,0);
+  }else if(cur.training==='groundpinch'){
+    c.p.set(0,0.7,-25);c.yaw=0;c.v.set(0,0,29);ball.p.set(0,BR,-17);
+  }else if(cur.training==='cornerpinch'){
+    c.p.set(W-12,0.7,L-17);c.yaw=2.45;c.v.set(15,0,18);ball.p.set(W-BR-0.35,BR,L-BR-0.35);
+  }else if(cur.training==='backboardpinch'){
+    c.p.set(0,0.7,L-15);c.yaw=0;c.v.set(0,0,25);ball.p.set(0,GH+2,L-BR-0.35);
+  }else if(cur.training==='ceilingpinch'){
+    c.p.set(0,H-5,-20);c.yaw=0;c.ground=false;c.v.set(0,4,18);ball.p.set(0,H-BR-0.2,-12);ball.v.set(0,0,0);
   }else if(cur.training==='musty'){
     c.p.set(0,0.7,-27);c.yaw=0;ball.p.set(0,4,-17);
   }else if(cur.training==='aerial'){
