@@ -32,6 +32,9 @@ cat > app/src/main/AndroidManifest.xml <<'X'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <application android:label="Turbo Arena" android:theme="@style/AppTheme" android:hardwareAccelerated="true">
     <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
@@ -56,6 +59,21 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.JavascriptInterface;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import android.net.wifi.WifiManager;
+import android.os.Handler;
+import android.os.Looper;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.graphics.Color;
@@ -79,6 +97,7 @@ public class MainActivity extends Activity {
   private WebView web;
   private TextView status;
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final LanBridge lan = new LanBridge();
   private static final String MANIFEST = "https://github.com/tobybloxarg-tech/turbo-arena/releases/download/latest/update.json";
   private static final String APK = "https://github.com/tobybloxarg-tech/turbo-arena/releases/download/latest/TurboArena.apk";
   private static final String RAW = "https://raw.githubusercontent.com/tobybloxarg-tech/turbo-arena/";
@@ -102,6 +121,7 @@ public class MainActivity extends Activity {
 
     final WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
       .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+    web.addJavascriptInterface(lan, "LanBridge");
     WebSettings settings = web.getSettings();
     settings.setJavaScriptEnabled(true); settings.setMediaPlaybackRequiresUserGesture(false);
     settings.setDomStorageEnabled(true); settings.setCacheMode(WebSettings.LOAD_DEFAULT);
@@ -201,7 +221,159 @@ public class MainActivity extends Activity {
     if (target.exists() && !target.delete()) throw new Exception("No se pudo reemplazar el archivo");
     if (!temp.renameTo(target)) throw new Exception("No se pudo guardar el archivo");
   }
+  private final class LanBridge {
+    private NsdManager nsd;
+    private NsdManager manager() { if (nsd == null) nsd = (NsdManager)MainActivity.this.getSystemService(NSD_SERVICE); return nsd; }
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Map<String, InetSocketAddress> rooms = new LinkedHashMap<>();
+    private NsdManager.DiscoveryListener discovery;
+    private NsdManager.RegistrationListener registration;
+    private WifiManager.MulticastLock multicast;
+    private volatile ServerSocket server;
+    private volatile Socket peer;
+    private volatile Socket client;
+    private volatile OutputStream peerOut, clientOut;
+    private volatile boolean running = false, hosting = false;
+    private String ownService = "";
+
+    private void emit(String value) {
+      String quoted = JSONObject.quote(value);
+      runOnUiThread(() -> { if (web != null && !isFinishing()) web.evaluateJavascript("window.onLanEvent && window.onLanEvent(" + quoted + ")", null); });
+    }
+    private void emitObj(JSONObject value) { emit(value.toString()); }
+    private void emitType(String type) { try { emitObj(new JSONObject().put("type", type)); } catch(Exception ignored) { } }
+    private void error(String message) { try { emitObj(new JSONObject().put("type", "error").put("message", message)); } catch(Exception ignored) {} }
+    private void acquireMulticast() {
+      try {
+        WifiManager wifi = (WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);
+        if (wifi != null) { multicast = wifi.createMulticastLock("TurboArenaLAN"); multicast.setReferenceCounted(false); multicast.acquire(); }
+      } catch(Exception ignored) { }
+    }
+    private void releaseMulticast() { try { if (multicast != null && multicast.isHeld()) multicast.release(); } catch(Exception ignored) {} multicast = null; }
+
+    @JavascriptInterface public void discover() {
+      stopDiscovery(); rooms.clear(); acquireMulticast();
+      if (manager() == null) { error("El descubrimiento LAN no está disponible en este Android."); return; }
+      discovery = new NsdManager.DiscoveryListener() {
+        @Override public void onDiscoveryStarted(String type) { sendRooms(); }
+        @Override public void onServiceFound(NsdServiceInfo info) {
+          if (!info.getServiceType().startsWith("_turboarena._tcp") || info.getServiceName().equals(ownService)) return;
+          try {
+            manager().resolveService(info, new NsdManager.ResolveListener() {
+              @Override public void onResolveFailed(NsdServiceInfo i, int code) { }
+              @Override public void onServiceResolved(NsdServiceInfo resolved) {
+                synchronized(rooms) { rooms.put(resolved.getServiceName(), new InetSocketAddress(resolved.getHost(), resolved.getPort())); }
+                sendRooms();
+              }
+            });
+          } catch(Exception ignored) { }
+        }
+        @Override public void onServiceLost(NsdServiceInfo info) { synchronized(rooms) { rooms.remove(info.getServiceName()); } sendRooms(); }
+        @Override public void onDiscoveryStopped(String type) { }
+        @Override public void onStartDiscoveryFailed(String type, int code) { stopDiscovery(); error("No se pudo buscar partidas. Revisá que ambos celulares estén en la misma Wi‑Fi."); }
+        @Override public void onStopDiscoveryFailed(String type, int code) { }
+      };
+      try { manager().discoverServices("_turboarena._tcp.", NsdManager.PROTOCOL_DNS_SD, discovery); NsdManager.DiscoveryListener scan = discovery; main.postDelayed(() -> { if (discovery == scan) stopDiscovery(); }, 7000); }
+      catch(Exception e) { stopDiscovery(); error("No se pudo iniciar la búsqueda LAN."); }
+    }
+    private void sendRooms() {
+      try {
+        org.json.JSONArray array = new org.json.JSONArray();
+        synchronized(rooms) {
+          for (Map.Entry<String, InetSocketAddress> item : rooms.entrySet()) {
+            String service = item.getKey();
+            if (!service.startsWith("TurboArena-")) continue;
+            String name = service.substring("TurboArena-".length());
+            int dash = name.lastIndexOf('-'); if (dash > 0) name = name.substring(0, dash);
+            array.put(new JSONObject().put("id", service).put("name", name.replace('-', ' ')));
+          }
+        }
+        emitObj(new JSONObject().put("type", "rooms").put("rooms", array));
+      } catch(Exception ignored) { }
+    }
+    private void stopDiscovery() {
+      if (discovery != null && manager() != null) { try { manager().stopServiceDiscovery(discovery); } catch(Exception ignored) {} discovery = null; }
+      releaseMulticast();
+    }
+
+    @JavascriptInterface public void startHost(String roomName) {
+      stop(); hosting = true; running = true; acquireMulticast();
+      String clean = roomName == null ? "Jugador" : roomName.replaceAll("[^A-Za-z0-9 _-]", "").trim();
+      if (clean.isEmpty()) clean = "Jugador"; if (clean.length() > 20) clean = clean.substring(0, 20);
+      ownService = "TurboArena-" + clean.replace(' ', '-') + "-" + Integer.toHexString((int)(System.nanoTime() & 0xffff));
+      new Thread(() -> {
+        try {
+          server = new ServerSocket(0); server.setReuseAddress(true); final int port = server.getLocalPort();
+          runOnUiThread(() -> {
+            try {
+              NsdServiceInfo info = new NsdServiceInfo(); info.setServiceName(ownService); info.setServiceType("_turboarena._tcp."); info.setPort(port);
+              registration = new NsdManager.RegistrationListener() {
+                @Override public void onServiceRegistered(NsdServiceInfo registered) { ownService = registered.getServiceName(); emitType("hostReady"); }
+                @Override public void onRegistrationFailed(NsdServiceInfo i, int code) { error("No se pudo publicar la partida en esta Wi‑Fi."); }
+                @Override public void onServiceUnregistered(NsdServiceInfo i) { }
+                @Override public void onUnregistrationFailed(NsdServiceInfo i, int code) { }
+              };
+              manager().registerService(info, NsdManager.PROTOCOL_DNS_SD, registration);
+            } catch(Exception e) { error("No se pudo anunciar la partida LAN."); }
+          });
+          while (running && !server.isClosed()) {
+            Socket incoming = server.accept(); incoming.setTcpNoDelay(true);
+            if (!running) { incoming.close(); break; }
+            if (peer != null && peer.isConnected()) { incoming.close(); continue; }
+            peer = incoming; peerOut = peer.getOutputStream();
+            emitType("peerJoined");
+            readPeer(peer, true);
+          }
+        } catch(Exception e) { if (running) error("Se cerró la sala LAN."); }
+      }, "TurboArena-LAN-host").start();
+    }
+    @JavascriptInterface public void joinRoom(String serviceName) {
+      stopDiscovery();
+      final InetSocketAddress address;
+      synchronized(rooms) { address = rooms.get(serviceName); }
+      if (address == null) { error("La sala ya no aparece. Actualizá la lista e intentá de nuevo."); return; }
+      running = true; hosting = false; acquireMulticast();
+      new Thread(() -> {
+        try {
+          Socket s = new Socket(); s.connect(address, 8000); s.setTcpNoDelay(true); client = s; clientOut = s.getOutputStream();
+          emitType("connected"); readPeer(s, false);
+        } catch(Exception e) { if (running) error("No se pudo conectar. Revisá que sigan en la misma Wi‑Fi."); }
+      }, "TurboArena-LAN-join").start();
+    }
+    private void readPeer(Socket socket, boolean fromHost) {
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
+        String line;
+        while (running && (line = reader.readLine()) != null) {
+          if (line.length() > 64000) continue;
+          try { JSONObject message = new JSONObject(line); emitObj(new JSONObject().put("type", "message").put("data", message)); } catch(Exception ignored) { }
+        }
+      } catch(Exception ignored) { }
+      finally {
+        try { socket.close(); } catch(Exception ignored) { }
+        if (fromHost && peer == socket) { peer = null; peerOut = null; }
+        if (!fromHost && client == socket) { client = null; clientOut = null; }
+        if (running) emitType("disconnected");
+      }
+    }
+    @JavascriptInterface public void send(String text) {
+      if (text == null || text.length() > 64000) return;
+      try {
+        byte[] bytes = (text + "\n").getBytes(StandardCharsets.UTF_8);
+        if (hosting) { OutputStream out = peerOut; if (out != null) synchronized(out) { out.write(bytes); out.flush(); } }
+        else { OutputStream out = clientOut; if (out != null) synchronized(out) { out.write(bytes); out.flush(); } }
+      } catch(Exception e) { emitType("disconnected"); }
+    }
+    @JavascriptInterface public void stop() {
+      running = false; stopDiscovery();
+      if (registration != null && manager() != null) { try { manager().unregisterService(registration); } catch(Exception ignored) {} registration = null; }
+      try { if (peer != null) peer.close(); } catch(Exception ignored) { }
+      try { if (client != null) client.close(); } catch(Exception ignored) { }
+      try { if (server != null) server.close(); } catch(Exception ignored) { }
+      peer = null; client = null; peerOut = null; clientOut = null; server = null; hosting = false; ownService = "";
+    }
+  }
+
   @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else finish(); }
-  @Override protected void onDestroy() { worker.shutdownNow(); if (web != null) web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { worker.shutdownNow(); if (web != null) web.destroy(); lan.stop(); super.onDestroy(); }
 }
 X

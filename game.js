@@ -6,6 +6,7 @@ let gameVolume=0.7,effectsVolume=0.8;
 try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects');if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));}catch(e){}
 try{const m=localStorage.getItem('ta-car-model'),c=localStorage.getItem('ta-car-color');if(m!==null)cfg.model=Math.max(0,Math.min(5,Number(m)||0));if(c!==null&&Number.isFinite(Number(c)))cfg.color=Number(c);}catch(e){}
 let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,playerName='Jugador';
+let lanRole=null,lanRemote=null,lanGameStarted=false,lanNetTimer=0,lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0};
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[0,1,2,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
 function opt(id,f){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.remove('on'));b.classList.add('on');f(Number(b.dataset.v));});}
@@ -38,15 +39,72 @@ document.querySelectorAll('#garageTabs [data-gtab]').forEach(b=>b.addEventListen
 function syncGarageButtons(){document.querySelectorAll('#gmd .opt').forEach(b=>b.classList.toggle('on',Number(b.dataset.v)===cfg.model));document.querySelectorAll('#gc .opt').forEach(b=>b.classList.toggle('on',Number(b.dataset.v)===cfg.color));}
 opt('gc',v=>{cfg.color=v;try{localStorage.setItem('ta-car-color',String(v));}catch(e){}if(state!=='paused')buildShow();});
 opt('gmd',v=>{cfg.model=v;try{localStorage.setItem('ta-car-model',String(v));}catch(e){}if(state!=='paused')buildShow();});
-function panel(id){['pm','pp','pt','pg','po','pausePanel'].forEach(p=>$(p).classList.toggle('hid',p!==id));}
+function panel(id){['pm','pp','pt','pg','po','pausePanel','lanPanel'].forEach(p=>$(p).classList.toggle('hid',p!==id));}
 $('trainingMenu').addEventListener('click',()=>panel('pt'));
 $('pt').addEventListener('click',e=>{const b=e.target.closest('button[data-train]');if(b){audioInit();startGame({mode:0,dur:99999,training:b.dataset.train});}});
 $('nj').addEventListener('click',()=>panel('pp'));$('ng').addEventListener('click',()=>panel('pg'));$('no').addEventListener('click',()=>panel('po'));
-document.querySelectorAll('.back').forEach(b=>b.addEventListener('click',()=>panel(state==='paused'?'pausePanel':'pm')));
+document.querySelectorAll('.back').forEach(b=>b.addEventListener('click',()=>{if(b.closest('#lanPanel')){if(window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;lanRemote=null;}panel(state==='paused'?'pausePanel':'pm');}));
 $('pp').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;audioInit();
-  const m=b.dataset.m;if(m==='t'){tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();}else if(m==='c')startGame({mode:3,dur:300,comp:true});else startGame({mode:Number(m),dur:cfg.dur});});
+  const m=b.dataset.m;if(m==='lan'){panel('lanPanel');$('lanCancel').classList.add('hid');refreshLanRooms();return;}if(m==='t'){tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();}else if(m==='c')startGame({mode:3,dur:300,comp:true});else startGame({mode:Number(m),dur:cfg.dur});});
 $('nt').addEventListener('click',()=>{audioInit();if(tourney)playRound();});
 function playRound(){startGame({mode:2,diff:TR.diffs[tourney.r],dur:TR.dur,t:true});}
+function refreshLanRooms(){
+  $('lanLobby').classList.add('hid');$('lanActions').classList.remove('hid');$('lanHostSlot').textContent='VOS';$('lanGuestSlot').textContent='ESPERANDO AMIGO…';
+  $('lanRooms').replaceChildren();$('lanStatus').textContent='Buscando partidas en la red Wi‑Fi…';
+  if(!window.LanBridge){$('lanStatus').textContent='La búsqueda LAN está disponible en la app Android, con ambos teléfonos en la misma red Wi‑Fi.';return;}
+  window.LanBridge.discover();
+}
+function showLanRooms(rooms){
+  const box=$('lanRooms');box.replaceChildren();
+  if(!rooms.length){$('lanStatus').textContent='No se encontraron partidas. Podés crear una y esperar a tu amigo.';return;}
+  $('lanStatus').textContent='Partidas LAN encontradas: '+rooms.length;
+  rooms.forEach(room=>{const b=document.createElement('button');b.className='lan-room';b.dataset.service=room.id;const left=document.createElement('span');left.textContent=room.name;const sub=document.createElement('small');sub.textContent='Partida en LAN · 2 vs 2 con bots';left.appendChild(sub);const join=document.createElement('strong');join.textContent='UNIRSE ›';b.append(left,join);box.appendChild(b);});
+}
+$('lanRefresh').addEventListener('click',refreshLanRooms);
+$('lanCreate').addEventListener('click',()=>{
+  if(!window.LanBridge){$('lanStatus').textContent='La creación LAN necesita la app Android actualizada.';return;}
+  lanRole='host';lanGameStarted=false;$('lanCancel').classList.remove('hid');$('lanStatus').textContent='Creando partida LAN…';
+  window.LanBridge.startHost(playerName||'Jugador');
+});
+$('lanRooms').addEventListener('click',e=>{const b=e.target.closest('.lan-room');if(!b)return;if(!window.LanBridge)return;lanRole='client';lanGameStarted=false;$('lanCancel').classList.remove('hid');$('lanStatus').textContent='Conectando con la partida…';window.LanBridge.joinRoom(b.dataset.service);});
+$('lanCancel').addEventListener('click',()=>{if(window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;showMenu('');});
+function startLanMatch(role){
+  if(lanGameStarted)return;lanRole=role;lanGameStarted=true;lanNetTimer=0;
+  startGame({mode:2,dur:300,lan:true});
+  if(role==='host'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'start',name:playerName||'Anfitrión',color:cfg.color,model:cfg.model}));
+}
+window.onLanEvent=raw=>{
+  let d;try{d=typeof raw==='string'?JSON.parse(raw):raw;}catch(e){return;}
+  if(d.type==='rooms'){if(state==='menu'&&$('lanPanel')&&!$('lanPanel').classList.contains('hid'))showLanRooms(d.rooms||[]);return;}
+  if(d.type==='hostReady'){lanRole='host';$('lanRooms').replaceChildren();$('lanLobby').classList.remove('hid');$('lanActions').classList.add('hid');$('lanStatus').textContent='Partida LAN creada. Esperando a que se una tu amigo…';return;}
+  if(d.type==='connected'){lanRole='client';$('lanLobby').classList.remove('hid');$('lanActions').classList.add('hid');$('lanHostSlot').textContent='ANFITRIÓN';$('lanGuestSlot').textContent='VOS — CONECTADO';$('lanStatus').textContent='Conectado. Esperando a que el anfitrión inicie la partida…';return;}
+  if(d.type==='peerJoined'){if(lanRole==='host'&&!lanGameStarted){$('lanStatus').textContent='¡Tu amigo se unió! Iniciando 2 vs 2…';startLanMatch('host');}return;}
+  if(d.type==='message'){
+    const m=d.data||{};
+    if(m.type==='start'&&lanRole==='client'){startLanMatch('client');return;}
+    if(m.type==='input'&&lanRole==='host'){lanRemoteInput={x:+m.x||0,y:+m.y||0,jump:!!m.jump,boost:!!m.boost,drift:!!m.drift,roll:+m.roll||0};if(lanRemote&&lanRemote.in)Object.assign(lanRemote.in,lanRemoteInput);return;}
+    if(m.type==='snapshot'&&lanRole==='client'){applyLanSnapshot(m);return;}
+    if(m.type==='leave'){$('msg').textContent='Tu amigo salió de la partida';return;}
+  }
+  if(d.type==='disconnected'){
+    if(lanRole==='host'&&lanRemote){lanRemote.remote=false;lanRemote=null;lanGameStarted=false;$('msg').textContent='Se desconectó tu amigo';}
+    else if(lanRole==='client'){lanRole=null;lanGameStarted=false;showMenu('Se perdió la conexión LAN');}
+  }
+  if(d.type==='error'){$('lanStatus').textContent=d.message||'No se pudo conectar a la partida.';}
+};
+window.onLanInput=raw=>{try{const d=typeof raw==='string'?JSON.parse(raw):raw;if(d&&d.type==='input'){lanRemoteInput={x:+d.x||0,y:+d.y||0,jump:!!d.jump,boost:!!d.boost,drift:!!d.drift,roll:+d.roll||0};if(lanRemote&&lanRemote.in)Object.assign(lanRemote.in,lanRemoteInput);}}catch(e){}};
+function applyLanSnapshot(m){
+  if(!lanGameStarted)return;
+  if(Array.isArray(m.cars))m.cars.forEach((v,i)=>{const c=cars[i];if(!c||!v)return;c.p.set(v.x,v.y,v.z);c.g.position.copy(c.p);c.yaw=v.yaw;c.pitch=v.pitch;c.roll=v.roll;if(v.q)c.g.quaternion.fromArray(v.q);else c.g.quaternion.copy(carQ(c));if(v.vel)c.v.fromArray(v.vel);c.boost=v.boost;c.ground=!!v.ground;c.wall=v.wall?'remote':null;c.dead=v.dead;c.g.visible=!!v.visible;if(c.shadow)c.shadow.position.set(c.p.x,0.075,c.p.z);});
+  if(m.ball){ball.p.set(m.ball.x,m.ball.y,m.ball.z);ball.m.position.copy(ball.p);ball.v.set(m.ball.vx||0,m.ball.vy||0,m.ball.vz||0);}
+  if(m.score){score=m.score;timeLeft=m.timeLeft;overtime=!!m.overtime;$('sb').textContent=score[0];$('so').textContent=score[1];$('tm').textContent=overtime?'+OT':fmt(timeLeft);}
+  if(m.state==='result'){const finalScore=score[0]+' - '+score[1];const won=score[1]>score[0];showResult('PARTIDO TERMINADO',finalScore,'#fff',won,'VOLVER AL MENÚ',()=>showMenu(''));return;}
+  if(m.state)state=m.state;
+  if(m.message!==undefined)$('msg').textContent=m.message;
+}
+function sendLanInput(dt){if(lanRole!=='client'||!lanGameStarted||!window.LanBridge)return;lanNetTimer-=dt;if(lanNetTimer>0)return;lanNetTimer=0.05;const i=human.in;window.LanBridge.send(JSON.stringify({type:'input',x:i.x,y:i.y,jump:i.jump,boost:i.boost,drift:i.drift,roll:i.roll}));}
+function sendLanSnapshot(dt){if(lanRole!=='host'||!lanGameStarted||!window.LanBridge)return;lanNetTimer-=dt;if(lanNetTimer>0)return;lanNetTimer=0.05;const data={type:'snapshot',state,message:$('msg').textContent,score,timeLeft,overtime,cars:cars.map(c=>({x:c.p.x,y:c.p.y,z:c.p.z,yaw:c.yaw,pitch:c.pitch,roll:c.roll,q:c.g.quaternion.toArray(),vel:c.v.toArray(),boost:c.boost,ground:c.ground,wall:!!c.wall,dead:c.dead,visible:c.g.visible})),ball:{x:ball.p.x,y:ball.p.y,z:ball.p.z,vx:ball.v.x,vy:ball.v.y,vz:ball.v.z}};window.LanBridge.send(JSON.stringify(data));}
+
 // ---------- renderer / scene
 const renderer=new THREE.WebGLRenderer({antialias:false});
 renderer.domElement.id='gl';renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
@@ -398,13 +456,13 @@ function newMatch(){
   cars.forEach(c=>removeCar(c));cars.length=0;
   const n=cur.mode||1;
   for(let t=0;t<2;t++)for(let i=0;i<n;i++){
-    const isH=t===0&&i===0;
-    const c=makeCar(t,isH,i,isH?cfg.color:(t===0?0x1e6bff:0xff8a1e),isH?cfg.model:Math.floor(Math.random()*6));cars.push(c);if(isH)human=c;
+    const isH=lanRole==='client'?t===1&&i===0:t===0&&i===0;
+    const c=makeCar(t,isH,i,isH?cfg.color:(t===0?0x1e6bff:0xff8a1e),isH?cfg.model:Math.floor(Math.random()*6));if(lanRole==='host'&&t===1&&i===0){c.remote=true;lanRemote=c;}cars.push(c);if(isH)human=c;
   }
   if(!cur.mode){// training: only player
     cars.forEach(c=>{if(!c.human)removeCar(c)});cars.splice(0,cars.length,human);
   }
-  const dl=$('dif');dl.textContent=cur.mode?'Bots: '+DIFF[cur.diff].n:'Entrenamiento';dl.style.color=cur.mode?DIFF_COL[cur.diff]:'#fff';
+  const dl=$('dif');dl.textContent=cur.lan?'LAN 2 vs 2 · dos bots':cur.mode?'Bots: '+DIFF[cur.diff].n:'Entrenamiento';dl.style.color=cur.mode?DIFF_COL[cur.diff]:'#fff';
   score=[0,0];timeLeft=cur.mode?cur.dur:99999;overtime=false;
   pads.forEach(p=>{p.t=0;p.m.visible=true;p.ring.visible=true;p.core.visible=true;});
   kickoff();
@@ -1017,6 +1075,7 @@ function goal(team){
 let showCar=null,menuT=0;
 function buildShow(){if(showCar){removeCar(showCar);}showCar=makeCar(0,false,0,cfg.color,cfg.model);showCar.p.set(0,0.7,0);showCar.g.position.copy(showCar.p);}
 function showMenu(res){
+  if(lanRole&&window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;
   $('rs').classList.add('hid');cars.forEach(c=>removeCar(c));cars.length=0;human=null;state='menu';window.__menu=true;ballCam=true;
   ball.p.set(14,BR,-6);ball.v.set(0,0,0);ball.m.position.copy(ball.p);
   buildShow();menuOffset();msg('');
@@ -1026,7 +1085,7 @@ function showMenu(res){
 }
 let lastCur=null,rsAction=null,resT=0,resWin=false;
 function showResult(title,sub,col,win,label,fn){
-  cars.forEach(c=>removeCar(c));cars.length=0;human=null;state='result';window.__menu=false;
+  cars.forEach(c=>removeCar(c));cars.length=0;human=null;state='result';window.__menu=false;if(lanRole==='host')sendLanSnapshot(1);
   camera.clearViewOffset();
   ball.p.set(16,BR,-8);ball.v.set(0,0,0);ball.m.position.copy(ball.p);
   buildShow();msg('');
@@ -1114,27 +1173,29 @@ function startGame(m){
 }
 let pauseReturnState='play';
 function openPause(){
+  if(lanRole==='client')return;
   if(!['play','goal','count','replay'].includes(state))return;
-  pauseReturnState=state;state='paused';menuFocus=0;touchStick.x=touchStick.y=0;sid=null;kn.style.left='45px';kn.style.top='45px';tb.j=tb.b=tb.d=false;tb.r=0;camPointer=null;if(engG)engG.gain.value=0;if(bG)bG.gain.value=0;$('garagePauseNote').classList.remove('hid');$('menu').classList.remove('hid');panel('pausePanel');$('res').textContent='PARTIDA EN PAUSA';
+  pauseReturnState=state;state='paused';if(lanRole==='host')sendLanSnapshot(1);menuFocus=0;touchStick.x=touchStick.y=0;sid=null;kn.style.left='45px';kn.style.top='45px';tb.j=tb.b=tb.d=false;tb.r=0;camPointer=null;if(engG)engG.gain.value=0;if(bG)bG.gain.value=0;$('garagePauseNote').classList.remove('hid');$('menu').classList.remove('hid');panel('pausePanel');$('res').textContent='PARTIDA EN PAUSA';
 }
 function closePause(){
   if(state!=='paused')return;
-  state=pauseReturnState;$('garagePauseNote').classList.add('hid');$('menu').classList.add('hid');
+  state=pauseReturnState;if(lanRole==='host')sendLanSnapshot(1);$('garagePauseNote').classList.add('hid');$('menu').classList.add('hid');
   if(human){human.in.jump=false;human.in.boost=false;human.in.drift=false;human.in.x=human.in.y=human.in.roll=0;}
 }
-function togglePause(){if(state==='paused')closePause();else openPause();}
+function togglePause(){if(lanRole==='client'){if(window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;showMenu('Saliste de la partida LAN');return;}if(state==='paused')closePause();else openPause();}
 $('pauseResume').addEventListener('click',closePause);
 $('pauseOptions').addEventListener('click',()=>panel('po'));
 $('pauseGarage').addEventListener('click',()=>panel('pg'));
-$('pauseExit').addEventListener('click',()=>{$('garagePauseNote').classList.add('hid');showMenu('');});
+$('pauseExit').addEventListener('click',()=>{$('garagePauseNote').classList.add('hid');if(lanRole&&window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;showMenu('');});
 $('pz').addEventListener('click',togglePause);
 $('trreset').addEventListener('click',()=>resetTraining());
 const upd=(dt)=>{
   if(state==='result'){stepParts(dt);resT+=dt;if(resWin&&resT>2.2){resT=0;confettiBurst(0);}return;}
   if(state==='menu'||state==='end'||state==='paused')return;
+  if(lanRole==='client'&&lanGameStarted){readHuman();if(lanRole==='client'&&lanGameStarted){sendLanInput(dt);$('spd').textContent=Math.round(human.v.length()*3.6)+' km/h';drawBoost();}return;}
   readHuman();
   if(state==='paused')return;
-  if(state==='replay'){applyReplay(dt);stTimer-=dt;if(stTimer<=0)finishGoalSequence();stepParts(dt);return;}
+  if(state==='replay'){applyReplay(dt);stTimer-=dt;if(stTimer<=0)finishGoalSequence();stepParts(dt);sendLanSnapshot(dt);return;}
   if(state==='count'){stTimer-=dt;msg(stTimer>0.2?String(Math.ceil(stTimer-0.2)):'¡YA!');
     if(Math.ceil(stTimer)!==Math.ceil(stTimer+dt))beep(440,0.15,'sine',0.2);
     if(stTimer<=0){state='play';msg('');}
@@ -1145,7 +1206,7 @@ const upd=(dt)=>{
     const frozen=state==='count';
     const sub=2,sdt=dt/sub;
     for(let s=0;s<sub;s++){
-      for(const c of cars){if(!c.human)botAI(c,sdt);
+      for(const c of cars){if(!c.human&&!c.remote)botAI(c,sdt);else if(c.remote)Object.assign(c.in,lanRemoteInput);
         if(c.fly>0){c.fly-=sdt;c.in.x=c.in.y=c.in.roll=0;c.in.jump=c.in.boost=c.in.drift=false;}
         if(frozen){c.in.y=0;c.in.boost=false;c.in.jump=false;}
         stepCar(c,sdt);}
@@ -1166,6 +1227,7 @@ const upd=(dt)=>{
   const sp=human.v.length();$('spd').textContent=Math.round(sp*3.6)+' km/h';drawBoost();
   if(engG&&!muted){engG.gain.value=0.025+(human.in.boost?0.03:0);eng.frequency.value=50+sp*4;}else if(engG)engG.gain.value=0;
   if(bG){const bo=!muted&&human.in.boost&&human.boost>0&&(state==='play'||state==='count');bG.gain.value+=((bo?0.28:0)-bG.gain.value)*0.25;}
+  sendLanSnapshot(dt);
 };
 function updCam(dt){
   const c=human;if(!c)return;
