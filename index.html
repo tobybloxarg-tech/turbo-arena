@@ -40,6 +40,11 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 .big.sm{font-size:15px;min-height:44px;padding:10px 14px;letter-spacing:0}
 .lbl{font-size:13px;color:#cbd6ff;margin-top:4px}
 .padf{outline:3px solid #fff;box-shadow:0 0 14px #fff}
+#rs{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:5vh 16px 28px;z-index:6;pointer-events:none;background:linear-gradient(#000b,#0000 38%,#0000 58%,#000c)}
+#rt{font-size:min(76px,14vw);font-weight:900;letter-spacing:3px;text-shadow:0 4px 14px #000;text-align:center}
+#rsub{font-size:15px;color:#e2e9ff;text-align:center;white-space:pre-line;margin-top:6px;text-shadow:0 2px 6px #000}
+.rsb{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+.rsb .big{min-width:200px;text-align:center}
 </style>
 </head>
 <body>
@@ -53,6 +58,7 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 <div class="panel hid" id="po"><div class="lbl">Dificultad de los bots</div><div class="row" id="gd"><button class="opt" data-v="0">Fácil</button><button class="opt on" data-v="1">Medio</button><button class="opt" data-v="2">Difícil</button></div><div class="lbl">Duración del partido</div><div class="row" id="gt"><button class="opt" data-v="60">1 min</button><button class="opt on" data-v="180">3 min</button><button class="opt" data-v="300">5 min</button></div><div class="lbl">Sonido</div><div class="row" id="gs"><button class="opt on" data-v="1">Sí</button><button class="opt" data-v="0">No</button></div><button class="big sm back">&lt; ATRÁS</button></div>
 <p style="margin-top:12px;font-size:12px;color:#9fb0e8">Teclado: WASD · Espacio salto (2 veces = flip) · Shift turbo · Ctrl derrape · C cámara<br>Mando PS4/PS5: R2 acelera · L2 frena · X salto · O turbo · Cuadrado derrape · Triángulo cámara · L1/R1 giro aéreo · Options pausa</p>
 </div>
+<div id="rs" class="hid"><div><div id="rt"></div><div id="rsub"></div></div><div class="rsb"><button class="big pri" id="rag">BUSCAR PARTIDA</button><button class="big" id="rmn">SALIR AL MENÚ</button></div></div>
 <div id="hud" class="hid">
 <div id="score"><div id="sb">0</div><div id="tm">3:00</div><div id="so">0</div></div>
 <div id="msg"></div>

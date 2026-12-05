@@ -286,9 +286,9 @@ function readHuman(){
 }
 // navegación del menú con el mando
 let menuFocus=0,menuPrev={};
-function menuBtns(){return [...document.querySelectorAll('#menu button')].filter(b=>b.offsetParent!==null);}
+function menuBtns(){return [...document.querySelectorAll('#menu button, #rs button')].filter(b=>b.offsetParent!==null);}
 function menuPad(){
-  if(state!=='menu')return;const gp=getPad();if(!gp)return;
+  if(state!=='menu'&&state!=='result')return;const gp=getPad();if(!gp)return;
   const e=(k,v)=>{const r=v&&!menuPrev[k];menuPrev[k]=v;return r;};
   const up=e('u',!!(gp.buttons[12]&&gp.buttons[12].pressed)||gp.axes[1]<-0.6);
   const dn=e('d',!!(gp.buttons[13]&&gp.buttons[13].pressed)||gp.axes[1]>0.6);
@@ -302,7 +302,8 @@ function menuPad(){
   if(dn||rt)menuFocus=(menuFocus+1)%l.length;
   l.forEach((b,k)=>b.classList.toggle('padf',k===menuFocus));
   if(ok){audioInit();l[menuFocus].click();menuFocus=0;}
-  if(bk){const back=document.querySelector('#menu .panel:not(.hid) .back');if(back){back.click();menuFocus=0;}}
+  if(bk&&state==='result'){$('rmn').click();menuFocus=0;}
+  else if(bk){const back=document.querySelector('#menu .panel:not(.hid) .back');if(back){back.click();menuFocus=0;}}
 }
 addEventListener('gamepadconnected',()=>{if(state==='menu')$('res').textContent='Mando conectado: D-pad o stick para moverte, X para elegir, O para volver';});
 // ---------- bots
@@ -532,32 +533,52 @@ function goal(team){
 let showCar=null,menuT=0;
 function buildShow(){if(showCar){scene.remove(showCar.g);}showCar=makeCar(0,false,0,cfg.color,cfg.model);showCar.p.set(0,0.7,0);showCar.g.position.copy(showCar.p);}
 function showMenu(res){
-  cars.forEach(c=>scene.remove(c.g));cars.length=0;human=null;state='menu';window.__menu=true;ballCam=true;
+  $('rs').classList.add('hid');cars.forEach(c=>scene.remove(c.g));cars.length=0;human=null;state='menu';window.__menu=true;ballCam=true;
   ball.p.set(14,BR,-6);ball.v.set(0,0,0);ball.m.position.copy(ball.p);
   buildShow();menuOffset();msg('');
   $('res').textContent=res||'';panel('pm');$('nt').classList.toggle('hid',!(tourney&&!tourney.done));
   $('menu').classList.remove('hid');$('hud').classList.add('hid');
   ['stick','bj','bb','bd','bc','br','pz'].forEach(x=>$(x).classList.add('hid'));
 }
+let lastCur=null,rsAction=null,resT=0,resWin=false;
+function showResult(title,sub,col,win,label,fn){
+  cars.forEach(c=>scene.remove(c.g));cars.length=0;human=null;state='result';window.__menu=false;
+  camera.clearViewOffset();
+  ball.p.set(16,BR,-8);ball.v.set(0,0,0);ball.m.position.copy(ball.p);
+  buildShow();msg('');
+  $('rt').textContent=title;$('rt').style.color=col;$('rsub').textContent=sub;
+  $('rag').textContent=label;rsAction=fn;
+  $('rs').classList.remove('hid');$('menu').classList.add('hid');$('hud').classList.add('hid');
+  ['stick','bj','bb','bd','bc','br','pz'].forEach(x=>$(x).classList.add('hid'));
+  resWin=win;resT=0;if(win){confettiBurst(0);beep(660,0.3,'square',0.2);setTimeout(()=>beep(990,0.5,'square',0.2),200);}
+}
+$('rag').addEventListener('click',()=>{audioInit();$('rs').classList.add('hid');if(rsAction)rsAction();});
+$('rmn').addEventListener('click',()=>{$('rs').classList.add('hid');showMenu(tourney&&!tourney.done?'TORNEO en pausa: elegí Continuar torneo':'');});
 function end(){
+  const st=human.stats,win=score[0]>score[1];lastCur=cur;
+  const info='Resultado '+score[0]+' - '+score[1]+' · Goles: '+st.g+' · Toques: '+st.s+' · Demoliciones: '+st.d;
   if(cur.t&&tourney){
-    const win=score[0]>score[1];tourney.gf+=score[0];tourney.ga+=score[1];if(win)tourney.w++;else tourney.l++;
+    tourney.gf+=score[0];tourney.ga+=score[1];if(win)tourney.w++;else tourney.l++;
     tourney.log.push((win?'GANASTE ':'PERDISTE ')+'vs '+TR.names[tourney.r]+' '+score[0]+'-'+score[1]);tourney.r++;
     const lg=tourney.log.join('\n');
-    if(tourney.r>=TR.rounds){const w=tourney.w;const res=w>=3?'¡CAMPEÓN DEL TORNEO!':w===2?'Finalista del torneo':'Eliminado del torneo';tourney.done=true;showMenu(res+' · '+(w*3)+' puntos\n'+lg);tourney=null;return;}
-    showMenu('TORNEO · '+(tourney.w*3)+' pts · partido '+(tourney.r+1)+' de '+TR.rounds+' contra '+TR.names[tourney.r]+'\n'+lg);return;
+    if(tourney.r>=TR.rounds){
+      const w=tourney.w;const res=w>=3?'¡CAMPEÓN DEL TORNEO!':w===2?'FINALISTA DEL TORNEO':'ELIMINADO DEL TORNEO';
+      tourney.done=true;const champ=w>=3;
+      showResult(res,(w*3)+' puntos\n'+lg,champ?'#ffd24a':'#ff6a6a',champ,'NUEVO TORNEO',()=>{tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();});return;
+    }
+    showResult(win?'¡GANASTE!':'PERDISTE',info+'\nTORNEO · '+(tourney.w*3)+' pts · siguiente: '+TR.names[tourney.r],win?'#4aff8a':'#ff6a6a',win,'SIGUIENTE PARTIDO',()=>playRound());return;
   }
-  const s=human.stats;const w=score[0]>score[1]?'¡GANASTE!':'PERDISTE';
-  showMenu(w+' '+score[0]+'-'+score[1]+' · Goles: '+s.g+' · Toques: '+s.s+' · Demoliciones: '+s.d);
+  showResult(win?'¡GANASTE!':'PERDISTE',info,win?'#4aff8a':'#ff6a6a',win,'BUSCAR PARTIDA',()=>startGame(lastCur));
 }
 function startGame(m){
-  cur=m;if(!m.t)tourney=null;if(showCar){scene.remove(showCar.g);showCar=null;}
+  $('rs').classList.add('hid');cur=m;if(!m.t)tourney=null;if(showCar){scene.remove(showCar.g);showCar=null;}
   camera.clearViewOffset();window.__menu=false;
   $('menu').classList.add('hid');$('hud').classList.remove('hid');
   ['stick','bj','bb','bd','bc','br','pz'].forEach(x=>$(x).classList.remove('hid'));msg('');newMatch();
 }
 $('pz').addEventListener('click',()=>{if(state!=='menu')showMenu('');});
 const upd=(dt)=>{
+  if(state==='result'){stepParts(dt);resT+=dt;if(resWin&&resT>2.2){resT=0;confettiBurst(0);}return;}
   if(state==='menu'||state==='end')return;
   readHuman();
   if(state==='replay'){applyReplay(dt);stTimer-=dt;if(stTimer<=0)resumeAfterReplay();stepParts(dt);return;}
