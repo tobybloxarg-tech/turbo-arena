@@ -412,11 +412,19 @@ function carQ(c){
   if(c.wall){const up=c.wallUp,forward=c.wallForward.clone().projectOnPlane(up).normalize();wallRight.crossVectors(up,forward).normalize();wallMat.makeBasis(wallRight,up,forward);return quat.setFromRotationMatrix(wallMat);}
   eul.set(c.pitch,c.yaw,c.roll,'YXZ');return quat.setFromEuler(eul);
 }
+function carVerticalBounds(c){
+  const M=MODELS[c.model]||MODELS[0],hx=Math.max(M.w*0.5,1.25)+0.08,hy=0.96,hz=M.l*0.5+0.35;
+  const q=carQ(c).clone(),v=new THREE.Vector3();let min=Infinity,max=-Infinity;
+  for(const x of[-hx,hx])for(const y of[-0.86,1.08])for(const z of[-hz,hz]){v.set(x,y,z).applyQuaternion(q);min=Math.min(min,v.y);max=Math.max(max,v.y);}
+  return {floor:Math.max(0.7,-min+0.04),top:max};
+}
+function carFloorY(c){return carVerticalBounds(c).floor;}
 function attachWall(c,kind,fromUp){
+  if(kind==='roof'){c.wall=null;c.ground=false;c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);return;}
   c.wall=kind;c.ground=false;
   if(kind==='x+'||kind==='x-'){c.wallUp.set(kind==='x+'?-1:1,0,0);c.p.x=kind==='x+'?W-1.25:-W+1.25;}
   else if(kind==='z+'||kind==='z-'){c.wallUp.set(0,0,kind==='z+'?-1:1);c.p.z=kind==='z+'?L-1.25:-L+1.25;}
-  else {c.wall='roof';c.wallUp.set(0,-1,0);c.p.y=H-1.15;}
+  else {c.wall=null;c.ground=false;return;}
   const sp=Math.max(14,c.v.length());
   let fwd;
   if(fromUp){fwd=fromUp.clone();}
@@ -436,6 +444,7 @@ function leaveWall(c,pos){
   if(pos==='ground'){c.ground=true;c.p.y=0.7;c.v.y=0;c.jumps=1;}else{c.ground=false;c.jumps=1;c.jt=0;}
 }
 function stepWallCar(c,dt){
+  if(c.wall==='roof'){c.wall=null;c.ground=false;c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);return;}
   const i=c.in,jp=i.jump&&!c.jprev;c.jprev=i.jump;
   const dropRoof=c.wall==='roof'&&(jp||i.drift);
   if(jp||dropRoof){
@@ -461,19 +470,17 @@ function stepWallCar(c,dt){
   c.p.addScaledVector(c.v,dt);
   if(c.wall==='x+'||c.wall==='x-'){
     c.p.x=c.wall==='x+'?W-1.25:-W+1.25;
-    if(c.p.y<0.75){leaveWall(c,'ground');}
-    else if(c.p.y>H-1.25){attachWall(c,'roof',c.wallUp.clone());}
+    if(c.p.y<carFloorY(c)+0.05){leaveWall(c,'air');}
+    else if(c.p.y+carVerticalBounds(c).top>H-0.04){c.p.y=H-carVerticalBounds(c).top-0.04;leaveWall(c,'air');c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);}
     c.p.z=Math.max(-L+1.5,Math.min(L-1.5,c.p.z));
   }else if(c.wall==='z+'||c.wall==='z-'){
     c.p.z=c.wall==='z+'?L-1.25:-L+1.25;
-    if(Math.abs(c.p.x)<GW+1){const zp=c.wall==='z+';leaveWall(c,'ground');c.p.z=zp?L-1.5:-L+1.5;}
+    if(Math.abs(c.p.x)<GW+1){const zp=c.wall==='z+';leaveWall(c,'air');c.p.z=zp?L-1.5:-L+1.5;c.v.z+=zp?-4:4;}
     c.p.x=Math.max(-W+1.5,Math.min(W-1.5,c.p.x));
-    if(c.p.y<0.75){leaveWall(c,'ground');}
-    else if(c.p.y>H-1.25){attachWall(c,'roof',c.wallUp.clone());}
+    if(c.p.y<carFloorY(c)+0.05){leaveWall(c,'air');}
+    else if(c.p.y+carVerticalBounds(c).top>H-0.04){c.p.y=H-carVerticalBounds(c).top-0.04;leaveWall(c,'air');c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);}
   }else{
-    c.p.y=H-1.15;
-    c.p.x=Math.max(-W+1.5,Math.min(W-1.5,c.p.x));c.p.z=Math.max(-L+1.5,Math.min(L-1.5,c.p.z));
-    if(c.v.length()<2&& !accel){leaveWall(c,'air');c.v.y=-2;}
+    leaveWall(c,'air');c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);
   }
   if(!c.wall){c.jumps=0;c.jt=0;c.wallForward.set(0,0,1);}else if(c.v.length()<2.5&&!accel&&c.wall!=='roof'&&c.wallT>0.4){leaveWall(c,'air');c.v.y=-4;}
   c.g.position.copy(c.p);c.g.quaternion.copy(carQ(c));
@@ -492,7 +499,7 @@ function spawnPos(c,i,n){
   const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-10,10]:[-14,0,14];
   c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?76:i===1?68:72));
   if(n===3)c.p.z=s*(i===1?84:62);
-  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
+  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.p.y=carFloorY(c);c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
 }
 function newMatch(){
   cars.forEach(c=>removeCar(c));cars.length=0;
@@ -785,10 +792,10 @@ function stepCar(c,dt){
   c.jprev=c.jprev||false;const jp=i.jump&&!c.jprev;c.jprev=i.jump;
   if(c.ground){
     if(c.turtle){
-      c.v.x*=Math.exp(-2.8*dt);c.v.z*=Math.exp(-2.8*dt);c.v.y=0;c.p.y=0.7;
+      c.v.x*=Math.exp(-2.8*dt);c.v.z*=Math.exp(-2.8*dt);c.v.y=0;c.p.y=carFloorY(c);
       c.jumps=1;c.jt=0;c.flip=0;
       if(jp){
-        c.ground=false;c.turtle=false;c.recovering=true;c.v.y=10.5;c.p.y=0.78;c.jt=0;c.jumps=0;c.fAge=99;
+        c.ground=false;c.turtle=false;c.recovering=true;c.v.y=10.5;c.p.y=carFloorY(c)+0.05;c.jt=0;c.jumps=0;c.fAge=99;
         if(c.human)sfxWhoosh(760,0.24,0.18);
       }
       c.g.position.copy(c.p);c.g.quaternion.copy(carQ(c));
@@ -805,13 +812,13 @@ function stepCar(c,dt){
     vr*=i.drift?Math.exp(-1.6*dt):Math.exp(-12*dt);
     const tr=Math.max(2.2,5.2-Math.abs(vf)/14)*(i.drift?1.7:1);
     c.yaw-=i.x*tr*Math.max(-1,Math.min(1,vf/6))*dt;
-    c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=0.7;
+    c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=carFloorY(c);
     if(!c.turtle){c.pitch*=Math.exp(-14*dt);c.roll*=Math.exp(-14*dt);}c.flip=0;
     c.jumps=1;c.jt=0;
-    if(jp){c.v.y=11;c.ground=false;c.p.y=0.75;c.jt=0;c.jumpHoldT=0;c.jumpHoldActive=true;c.lastJumpTap=performance.now();if(c.human)sfxWhoosh(350,0.18,0.14);}
+    if(jp){c.v.y=11;c.ground=false;c.p.y=carFloorY(c)+0.05;c.jt=0;c.jumpHoldT=0;c.jumpHoldActive=true;c.lastJumpTap=performance.now();if(c.human)sfxWhoosh(350,0.18,0.14);}
   }else{
     if(c.waveDashT>0){
-      c.waveDashT=Math.max(0,c.waveDashT-dt);c.p.y=Math.max(c.p.y,2.5);c.v.y=0;c.ground=false;
+      c.waveDashT=Math.max(0,c.waveDashT-dt);c.p.y=Math.max(c.p.y,carFloorY(c)+0.12);c.v.y=0;c.ground=false;
       if(c.flip>0){const flipDt=Math.min(dt,c.flip);c.flip=Math.max(0,c.flip-dt);c.pitch+=c.fdz*12.5*flipDt;c.roll+=c.fdx*12.5*flipDt;}
       c.p.x+=c.v.x*dt;c.p.z+=c.v.z*dt;c.yaw-=i.x*2.5*dt;
     }else{
@@ -855,26 +862,27 @@ function stepCar(c,dt){
     }
     const sp=c.v.length();if(sp>60)c.v.multiplyScalar(60/sp);
     c.p.addScaledVector(c.v,dt);
-    if(c.p.y<=0.7||(c.waveDashPending&&c.v.y<-2&&Math.hypot(c.v.x,c.v.z)>6&&c.p.y<=2.5)){
+    const floorY=carFloorY(c);
+    if(c.p.y<=floorY||(c.waveDashPending&&c.v.y<-2&&Math.hypot(c.v.x,c.v.z)>6&&c.p.y<=floorY+0.35)){
       let waveDashStarted=false;
       if(c.waveDashPending&&c.v.y<-2&&Math.hypot(c.v.x,c.v.z)>6&&c.wall===null){
         const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw),rx=Math.cos(c.yaw),rz=-Math.sin(c.yaw);
         let dx=fx*c.fdz+rx*c.fdx,dz=fz*c.fdz+rz*c.fdx,dl=Math.hypot(dx,dz);
         if(dl<0.1){dx=fx;dz=fz;dl=1;}c.v.x+=dx/dl*13;c.v.z+=dz/dl*13;
-        c.stats.pts+=20;c.waveDashPending=false;c.waveDashT=Math.max(0.14,Math.min(0.5,c.flip||0));c.p.y=Math.max(c.p.y,2.5);c.v.y=0;c.ground=false;c.jt=0;waveDashStarted=true;
+        c.stats.pts+=20;c.waveDashPending=false;c.waveDashT=Math.max(0.14,Math.min(0.5,c.flip||0));c.p.y=Math.max(c.p.y,floorY+0.12);c.v.y=0;c.ground=false;c.jt=0;waveDashStarted=true;
         if(c.human)rumble(120,0.24,0.45);
       }else c.waveDashPending=false;
       if(!waveDashStarted){
         if(c.human&&c.v.y<-6)sfxThud(Math.min(1,-c.v.y/25)*0.6);
         const upright=Math.cos(c.pitch)*Math.cos(c.roll);
         if(upright<0.65){const keep=i.drift?0.86:0.70;c.v.x*=keep;c.v.z*=keep;}
-        c.fAge=99;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.mustyUntil=0;c.p.y=0.7;if(c.v.y<0)c.v.y=0;c.ground=true;
+        c.fAge=99;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.mustyUntil=0;if(c.v.y<0)c.v.y=0;c.ground=true;
         const upsideDown=Math.cos(c.pitch)*Math.cos(c.roll)<-0.35;
         c.turtle=!!(c.human&&upsideDown);c.recovering=false;
-        if(!c.turtle){c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
+        if(!c.turtle){c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}c.p.y=carFloorY(c);
       }
     }
-    if(c.p.y>H-1){c.p.y=H-1;c.v.y=Math.min(0,c.v.y);}
+    const roofLimit=H-carVerticalBounds(c).top-0.04;if(c.p.y>roofLimit){c.p.y=roofLimit;if(c.v.y>0)c.v.y=-Math.max(1.5,c.v.y*0.22);}
     }
   }
   if(c.ground)c.p.addScaledVector(c.v,dt);
@@ -887,7 +895,6 @@ function stepCar(c,dt){
     else if(c.p.z>L-2&&c.v.z>3&&!inGoalX)attachWall(c,'z+');
     else if(c.p.z<-L+2&&c.v.z<-3&&!inGoalX)attachWall(c,'z-');
   }
-  if(!c.wall&&c.wallCool<=0&&c.p.y>H-1.35&&c.v.length()>10&&!c.ground)attachWall(c,'roof');
   const zl=inGoalX?L+GD-1.5:L-1.5;
   if(c.p.z>zl){c.p.z=zl;if(c.v.z>0)c.v.z*=-0.2;}if(c.p.z<-zl){c.p.z=-zl;if(c.v.z<0)c.v.z*=-0.2;}
   if(Math.abs(c.p.z)>L-1.5&&inGoalX==false){}
@@ -897,7 +904,7 @@ function stepCar(c,dt){
   for(const p of pads){if(p.t>0){p.t-=dt;if(p.t<=0){p.m.visible=true;p.ring.visible=true;p.core.visible=true;}continue;}
     if(Math.abs(p.x-c.p.x)<(p.big?3:2)&&Math.abs(p.z-c.p.z)<(p.big?3:2)&&c.p.y<3){c.boost=Math.min(100,c.boost+(p.big?100:12));p.t=p.big?10:4;p.m.visible=false;p.ring.visible=false;p.core.visible=false;if(c.human){beep(880,0.08,'sine',0.15);setTimeout(()=>beep(1320,0.1,'sine',0.12),60);}}}
   // Swept/fallback floor guard: never allow a car to remain below the arena plane.
-  if(!c.wall&&c.p.y<0.7){c.p.y=0.7;if(c.v.y<0)c.v.y=0;if(!c.ground){c.ground=true;c.jumps=1;c.jt=0;c.waveDashPending=false;c.waveDashT=0;}}
+  if(!c.wall&&c.p.y<carFloorY(c)){c.p.y=carFloorY(c);if(c.v.y<0)c.v.y=0;if(!c.ground){c.ground=true;c.jumps=1;c.jt=0;c.waveDashPending=false;c.waveDashT=0;}}
   // mesh
   c.g.position.copy(c.p);carQ(c);c.g.quaternion.copy(quat);
   if(c.shadow){const h=Math.max(0,c.p.y-0.7);c.shadow.position.set(c.p.x,0.075,c.p.z);c.shadow.scale.set(2.4+h*0.09,3.8+h*0.12,1);c.shadow.material.opacity=Math.max(0.06,0.68-h*0.018);}
