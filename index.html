@@ -7,12 +7,12 @@
 <style>
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden;touch-action:none}
-canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#gl{display:block;position:fixed;inset:0;width:100%;height:100%}
 #hud{position:fixed;inset:0;pointer-events:none}
 #score{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:0;font-weight:900;font-size:28px}
 #score div{padding:4px 16px;min-width:56px;text-align:center}
 #sb{background:#1e6bff}#so{background:#ff8a1e}#tm{background:#000a;font-size:22px;min-width:84px}
-#msg{position:absolute;top:30%;width:100%;text-align:center;font-size:64px;font-weight:900;text-shadow:0 4px 12px #000}
+#msg{position:absolute;top:28%;width:100%;text-align:center;font-size:min(64px,10vw);font-weight:900;text-shadow:0 4px 12px #000}
 #boost{position:absolute;right:14px;top:60px;width:90px;height:90px}
 #spd{position:absolute;right:14px;top:154px;width:90px;text-align:center;font-size:15px;font-weight:700}
 #stick{position:fixed;left:24px;bottom:24px;width:140px;height:140px;border-radius:50%;background:#ffffff22;border:2px solid #fff6;pointer-events:auto;touch-action:none}
@@ -27,26 +27,38 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 .opt.on{background:#1e6bff;border-color:#fff}
 #go{padding:16px 46px;font-size:22px;font-weight:900;border:0;border-radius:12px;background:#ff8a1e;color:#fff;min-height:56px}
 .hid{display:none!important}
+
+#bc2{position:absolute;right:14px;top:56px;width:80px;height:80px}
+#spd{top:140px!important}
+#pz{position:fixed;left:10px;top:8px;width:46px;height:46px;border-radius:10px;border:2px solid #fff8;background:#0006;color:#fff;font-size:20px;pointer-events:auto;z-index:3}
+#menu{background:linear-gradient(90deg,#050914ee 0%,#050914aa 38%,#0000 70%);align-items:flex-start;justify-content:center;padding:14px 24px;text-align:left}
+#logo{font-size:30px;font-weight:900;letter-spacing:3px}#logo span{color:#ff8a1e}
+#res{color:#ffd24a;font-weight:700;font-size:14px;min-height:18px;margin:4px 0 10px}
+.panel{display:flex;flex-direction:column;gap:8px;width:min(300px,86vw)}
+.big{padding:14px 18px;border-radius:10px;border:2px solid #fff6;background:#0a1a44cc;color:#fff;font-weight:900;font-size:20px;letter-spacing:2px;text-align:left;min-height:50px}
+.big.pri{background:#ff8a1e;border-color:#fff}
+.big.sm{font-size:15px;min-height:44px;padding:10px 14px;letter-spacing:0}
+.lbl{font-size:13px;color:#cbd6ff;margin-top:4px}
 </style>
 </head>
 <body>
 <noscript>Turbo Arena necesita JavaScript.</noscript>
 <div id="menu">
-<h1>TURBO <span>ARENA</span></h1>
-<p>Fútbol con autos con cohete. Juntá turbo, saltá, hacé flips y metele gol al rival.</p>
-<p>Modo</p><div class="row" id="gm"><button class="opt" data-v="1">1 vs 1</button><button class="opt" data-v="2">2 vs 2</button><button class="opt on" data-v="3">3 vs 3</button><button class="opt" data-v="0">Entrenamiento</button></div>
-<p>Dificultad bots</p><div class="row" id="gd"><button class="opt" data-v="0">Fácil</button><button class="opt on" data-v="1">Medio</button><button class="opt" data-v="2">Difícil</button></div>
-<p>Duración</p><div class="row" id="gt"><button class="opt" data-v="60">1 min</button><button class="opt on" data-v="180">3 min</button><button class="opt" data-v="300">5 min</button></div>
-<p>Color de tu auto</p><div class="row" id="gc"><button class="opt on" data-v="0x1e6bff" style="background:#1e6bff"></button><button class="opt" data-v="0x22cc55" style="background:#22cc55"></button><button class="opt" data-v="0xdd2255" style="background:#dd2255"></button><button class="opt" data-v="0xaa44ff" style="background:#aa44ff"></button></div>
-<button id="go">JUGAR</button>
-<p>Teclado: WASD/flechas · Espacio salto (doble salto = flip) · Shift turbo · Ctrl derrape · Q/E giro · C cámara · M sonido<br>Celular: joystick izquierdo y botones a la derecha.</p>
+<div id="logo">TURBO <span>ARENA</span></div>
+<div id="res"></div>
+<div class="panel" id="pm"><button class="big pri" id="nj">JUGAR</button><button class="big" id="ng">GARAJE</button><button class="big" id="no">OPCIONES</button></div>
+<div class="panel hid" id="pp"><button class="big sm" data-m="1">1 VS 1</button><button class="big sm" data-m="2">2 VS 2</button><button class="big sm" data-m="3">3 VS 3</button><button class="big sm pri" data-m="c">COMPETITIVO</button><button class="big sm" data-m="0">ENTRENAMIENTO</button><button class="big sm back">&lt; ATRÁS</button></div>
+<div class="panel hid" id="pg"><div class="lbl">Auto</div><div class="row" id="gmd"><button class="opt on" data-v="0">Rayo</button><button class="opt" data-v="1">Bólido</button><button class="opt" data-v="2">Tanque</button></div><div class="lbl">Color</div><div class="row" id="gc"><button class="opt on" data-v="0x1e6bff" style="background:#1e6bff;width:48px"></button><button class="opt" data-v="0x22cc55" style="background:#22cc55;width:48px"></button><button class="opt" data-v="0xdd2255" style="background:#dd2255;width:48px"></button><button class="opt" data-v="0xaa44ff" style="background:#aa44ff;width:48px"></button><button class="opt" data-v="0xffd024" style="background:#ffd024;width:48px"></button><button class="opt" data-v="0xeeeeee" style="background:#eee;width:48px"></button></div><button class="big sm back">&lt; ATRÁS</button></div>
+<div class="panel hid" id="po"><div class="lbl">Dificultad de los bots</div><div class="row" id="gd"><button class="opt" data-v="0">Fácil</button><button class="opt on" data-v="1">Medio</button><button class="opt" data-v="2">Difícil</button></div><div class="lbl">Duración del partido</div><div class="row" id="gt"><button class="opt" data-v="60">1 min</button><button class="opt on" data-v="180">3 min</button><button class="opt" data-v="300">5 min</button></div><div class="lbl">Sonido</div><div class="row" id="gs"><button class="opt on" data-v="1">Sí</button><button class="opt" data-v="0">No</button></div><button class="big sm back">&lt; ATRÁS</button></div>
+<p style="margin-top:12px;font-size:12px;color:#9fb0e8">Teclado: WASD · Espacio salto (2 veces = flip) · Shift turbo · Ctrl derrape · C cámara</p>
 </div>
 <div id="hud" class="hid">
 <div id="score"><div id="sb">0</div><div id="tm">3:00</div><div id="so">0</div></div>
 <div id="msg"></div>
-<canvas id="bc2" width="90" height="90" style="position:absolute;right:14px;top:60px"></canvas>
+<canvas id="bc2" width="90" height="90"></canvas>
 <div id="spd">0 km/h</div>
 </div>
+<button id="pz" class="hid">II</button>
 <div id="stick" class="hid"><div id="knob"></div></div>
 <button class="b hid" id="bj">SALTO</button><button class="b hid" id="bb">TURBO</button><button class="b hid" id="bd">DERRAPE</button><button class="b hid" id="bc">CAM</button><button class="b hid" id="br">ROLL</button>
 <script type="module" src="game.js"></script>
