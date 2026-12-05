@@ -405,19 +405,20 @@ function carBall(c){
     tv.copy(ball.v).sub(c.v);const vn=tv.dot(df);
     if(vn<0){
       const sp=c.v.length();
-      ball.v.addScaledVector(df,-(1.15)*vn);
-      ball.v.addScaledVector(df,sp*0.12);
-      ball.v.y+=Math.min(2.5,sp*0.035);
-      const bs=ball.v.length();if(bs>42)ball.v.multiplyScalar(42/bs);
+      const pw=Math.min(1,sp/46),pq=pw*pw;
+      ball.v.addScaledVector(df,-(1.05+0.5*pw)*vn);
+      ball.v.addScaledVector(df,sp*(0.05+0.4*pq));
+      ball.v.y+=sp*(0.015+0.2*pq);
+      const bs=ball.v.length();if(bs>62)ball.v.multiplyScalar(62/bs);
       c.stats.s++;lastTouch=c;beep(180+Math.min(sp,40)*6,0.07,'square',0.12);if(c.human&&sp>14)rumble(100,0.4,0.8);
     }
   }
 }
 function stepBall(dt){
-  ball.v.y-=G*1.05*dt;ball.v.multiplyScalar(1-0.12*dt);if(ball.v.y>16)ball.v.y=16;
+  ball.v.y-=G*0.9*dt;ball.v.multiplyScalar(1-0.05*dt);if(ball.v.y>26)ball.v.y=26;
   ball.p.addScaledVector(ball.v,dt);
-  const e=0.72;
-  if(ball.p.y<BR){ball.p.y=BR;if(ball.v.y<0)ball.v.y*=-0.5;if(Math.abs(ball.v.y)<2)ball.v.y=0;const f=Math.exp(-0.35*dt);ball.v.x*=f;ball.v.z*=f;}
+  const e=0.78;
+  if(ball.p.y<BR){ball.p.y=BR;if(ball.v.y<0)ball.v.y*=-0.68;if(Math.abs(ball.v.y)<2)ball.v.y=0;const f=Math.exp(-0.35*dt);ball.v.x*=f;ball.v.z*=f;}
   if(ball.p.y>H-BR){ball.p.y=H-BR;if(ball.v.y>0)ball.v.y*=-e;}
   const az=Math.abs(ball.p.z),sz=Math.sign(ball.p.z);
   const mouth=Math.abs(ball.p.x)<GW-BR*0.4&&ball.p.y<GH-BR*0.4;
