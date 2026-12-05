@@ -79,7 +79,6 @@ const quat=new THREE.Quaternion(),eul=new THREE.Euler(0,0,0,'YXZ');
 function carQ(c){eul.set(c.pitch,c.yaw,c.roll,'YXZ');return quat.setFromEuler(eul);}
 function fwdOf(c,o){o.set(Math.sin(c.yaw)*Math.cos(c.pitch),-Math.sin(c.pitch),Math.cos(c.yaw)*Math.cos(c.pitch));return o;}
 // ---------- state
-let cur={mode:3,diff:1,dur:180};
 let score=[0,0],timeLeft=180,overtime=false,state='menu',stTimer=0,human=null,ballCam=true,muted=false,lastTouch=null;
 let confetti=[];
 const tv=new THREE.Vector3(),tv2=new THREE.Vector3(),tv3=new THREE.Vector3();
