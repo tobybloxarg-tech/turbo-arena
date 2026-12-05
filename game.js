@@ -6,7 +6,7 @@ let gameVolume=0.7,effectsVolume=0.8;
 try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects');if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));}catch(e){}
 try{const m=localStorage.getItem('ta-car-model'),c=localStorage.getItem('ta-car-color');if(m!==null)cfg.model=Math.max(0,Math.min(5,Number(m)||0));if(c!==null&&Number.isFinite(Number(c)))cfg.color=Number(c);}catch(e){}
 let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,playerName='Jugador';
-let lanRole=null,lanRemote=null,lanGameStarted=false,lanNetTimer=0,lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0};
+let lanRole=null,lanRemote=null,lanGameStarted=false,lanNetTimer=0,lanSnapshotTimer=0,lanInputAge=1,lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0},lanClientTargets=null;
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[0,1,2,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
 function opt(id,f){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.remove('on'));b.classList.add('on');f(Number(b.dataset.v));});}
@@ -69,7 +69,7 @@ $('lanCreate').addEventListener('click',()=>{
 $('lanRooms').addEventListener('click',e=>{const b=e.target.closest('.lan-room');if(!b)return;if(!window.LanBridge)return;lanRole='client';lanGameStarted=false;$('lanCancel').classList.remove('hid');$('lanStatus').textContent='Conectando con la partida…';window.LanBridge.joinRoom(b.dataset.service);});
 $('lanCancel').addEventListener('click',()=>{if(window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;showMenu('');});
 function startLanMatch(role){
-  if(lanGameStarted)return;lanRole=role;lanGameStarted=true;lanNetTimer=0;
+  if(lanGameStarted)return;lanRole=role;lanGameStarted=true;lanNetTimer=0;lanSnapshotTimer=0;lanClientTargets=null;lanInputAge=1;lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0};
   startGame({mode:2,dur:300,lan:true});
   if(role==='host'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'start',name:playerName||'Anfitrión',color:cfg.color,model:cfg.model}));
 }
@@ -82,28 +82,37 @@ window.onLanEvent=raw=>{
   if(d.type==='message'){
     const m=d.data||{};
     if(m.type==='start'&&lanRole==='client'){startLanMatch('client');return;}
-    if(m.type==='input'&&lanRole==='host'){lanRemoteInput={x:+m.x||0,y:+m.y||0,jump:!!m.jump,boost:!!m.boost,drift:!!m.drift,roll:+m.roll||0};if(lanRemote&&lanRemote.in)Object.assign(lanRemote.in,lanRemoteInput);return;}
+    if(m.type==='input'&&lanRole==='host'){
+      const axis=v=>{const n=Math.max(-1,Math.min(1,Number(v)||0));return Math.abs(n)<0.09?0:n;};
+      lanRemoteInput={x:axis(m.x),y:axis(m.y),jump:!!m.jump,boost:!!m.boost,drift:!!m.drift,roll:axis(m.roll)};lanInputAge=0;
+      if(lanRemote&&lanRemote.in)Object.assign(lanRemote.in,lanRemoteInput);return;
+    }
     if(m.type==='snapshot'&&lanRole==='client'){applyLanSnapshot(m);return;}
     if(m.type==='leave'){$('msg').textContent='Tu amigo salió de la partida';return;}
   }
   if(d.type==='disconnected'){
-    if(lanRole==='host'&&lanRemote){lanRemote.remote=false;lanRemote=null;lanGameStarted=false;$('msg').textContent='Se desconectó tu amigo';}
+    if(lanRole==='host'&&lanRemote){lanRemote.in.x=lanRemote.in.y=lanRemote.in.roll=0;lanRemote.in.jump=lanRemote.in.boost=lanRemote.in.drift=false;showMenu('Se desconectó tu amigo');}
     else if(lanRole==='client'){lanRole=null;lanGameStarted=false;showMenu('Se perdió la conexión LAN');}
   }
   if(d.type==='error'){$('lanStatus').textContent=d.message||'No se pudo conectar a la partida.';}
 };
-window.onLanInput=raw=>{try{const d=typeof raw==='string'?JSON.parse(raw):raw;if(d&&d.type==='input'){lanRemoteInput={x:+d.x||0,y:+d.y||0,jump:!!d.jump,boost:!!d.boost,drift:!!d.drift,roll:+d.roll||0};if(lanRemote&&lanRemote.in)Object.assign(lanRemote.in,lanRemoteInput);}}catch(e){}};
+window.onLanInput=raw=>{try{const d=typeof raw==='string'?JSON.parse(raw):raw;if(d&&d.type==='input'){const axis=v=>{const n=Math.max(-1,Math.min(1,Number(v)||0));return Math.abs(n)<0.09?0:n;};lanRemoteInput={x:axis(d.x),y:axis(d.y),jump:!!d.jump,boost:!!d.boost,drift:!!d.drift,roll:axis(d.roll)};lanInputAge=0;if(lanRemote&&lanRemote.in)Object.assign(lanRemote.in,lanRemoteInput);}}catch(e){}};
 function applyLanSnapshot(m){
   if(!lanGameStarted)return;
-  if(Array.isArray(m.cars))m.cars.forEach((v,i)=>{const c=cars[i];if(!c||!v)return;c.p.set(v.x,v.y,v.z);c.g.position.copy(c.p);c.yaw=v.yaw;c.pitch=v.pitch;c.roll=v.roll;if(v.q)c.g.quaternion.fromArray(v.q);else c.g.quaternion.copy(carQ(c));if(v.vel)c.v.fromArray(v.vel);c.boost=v.boost;c.ground=!!v.ground;c.wall=v.wall?'remote':null;c.dead=v.dead;c.g.visible=!!v.visible;if(c.shadow)c.shadow.position.set(c.p.x,0.075,c.p.z);});
-  if(m.ball){ball.p.set(m.ball.x,m.ball.y,m.ball.z);ball.m.position.copy(ball.p);ball.v.set(m.ball.vx||0,m.ball.vy||0,m.ball.vz||0);}
+  if(m.state==='result'){const finalScore=(m.score||score).join(' - ');const won=m.score?m.score[1]>m.score[0]:false;showResult('PARTIDO TERMINADO',finalScore,'#fff',won,'VOLVER AL MENÚ',()=>showMenu(''));return;}
+  lanClientTargets=m;
   if(m.score){score=m.score;timeLeft=m.timeLeft;overtime=!!m.overtime;$('sb').textContent=score[0];$('so').textContent=score[1];$('tm').textContent=overtime?'+OT':fmt(timeLeft);}
-  if(m.state==='result'){const finalScore=score[0]+' - '+score[1];const won=score[1]>score[0];showResult('PARTIDO TERMINADO',finalScore,'#fff',won,'VOLVER AL MENÚ',()=>showMenu(''));return;}
   if(m.state)state=m.state;
   if(m.message!==undefined)$('msg').textContent=m.message;
 }
-function sendLanInput(dt){if(lanRole!=='client'||!lanGameStarted||!window.LanBridge)return;lanNetTimer-=dt;if(lanNetTimer>0)return;lanNetTimer=0.05;const i=human.in;window.LanBridge.send(JSON.stringify({type:'input',x:i.x,y:i.y,jump:i.jump,boost:i.boost,drift:i.drift,roll:i.roll}));}
-function sendLanSnapshot(dt){if(lanRole!=='host'||!lanGameStarted||!window.LanBridge)return;lanNetTimer-=dt;if(lanNetTimer>0)return;lanNetTimer=0.05;const data={type:'snapshot',state,message:$('msg').textContent,score,timeLeft,overtime,cars:cars.map(c=>({x:c.p.x,y:c.p.y,z:c.p.z,yaw:c.yaw,pitch:c.pitch,roll:c.roll,q:c.g.quaternion.toArray(),vel:c.v.toArray(),boost:c.boost,ground:c.ground,wall:!!c.wall,dead:c.dead,visible:c.g.visible})),ball:{x:ball.p.x,y:ball.p.y,z:ball.p.z,vx:ball.v.x,vy:ball.v.y,vz:ball.v.z}};window.LanBridge.send(JSON.stringify(data));}
+function smoothLanSnapshot(dt){
+  if(lanRole!=='client'||!lanClientTargets)return;
+  const m=lanClientTargets,a=1-Math.exp(-dt*28);
+  if(Array.isArray(m.cars))m.cars.forEach((v,i)=>{const c=cars[i];if(!c||!v)return;const target=tv.set(v.x,v.y,v.z);if(c.p.distanceToSquared(target)>100)c.p.copy(target);else c.p.lerp(target,a);c.g.position.copy(c.p);c.yaw=v.yaw;c.pitch=v.pitch;c.roll=v.roll;if(v.q){const q=new THREE.Quaternion().fromArray(v.q);c.g.quaternion.slerp(q,a);}else{c.g.quaternion.copy(carQ(c));}if(v.vel)c.v.fromArray(v.vel);c.boost=v.boost;c.ground=!!v.ground;c.wall=v.wall?'remote':null;c.dead=v.dead;c.g.visible=!!v.visible;if(c.shadow)c.shadow.position.set(c.p.x,0.075,c.p.z);});
+  if(m.ball){const target=tv.set(m.ball.x,m.ball.y,m.ball.z);if(ball.p.distanceToSquared(target)>100)ball.p.copy(target);else ball.p.lerp(target,a);ball.m.position.copy(ball.p);ball.v.set(m.ball.vx||0,m.ball.vy||0,m.ball.vz||0);}
+}
+function sendLanInput(dt){if(lanRole!=='client'||!lanGameStarted||!window.LanBridge)return;lanNetTimer-=dt;if(lanNetTimer>0)return;lanNetTimer=1/60;const i=human.in;window.LanBridge.send(JSON.stringify({type:'input',x:i.x,y:i.y,jump:i.jump,boost:i.boost,drift:i.drift,roll:i.roll,t:performance.now()}));}
+function sendLanSnapshot(dt){if(lanRole!=='host'||!lanGameStarted||!window.LanBridge)return;lanSnapshotTimer-=dt;if(lanSnapshotTimer>0)return;lanSnapshotTimer=1/30;const data={type:'snapshot',state,message:$('msg').textContent,score,timeLeft,overtime,cars:cars.map(c=>({x:c.p.x,y:c.p.y,z:c.p.z,yaw:c.yaw,pitch:c.pitch,roll:c.roll,q:c.g.quaternion.toArray(),vel:c.v.toArray(),boost:c.boost,ground:c.ground,wall:!!c.wall,dead:c.dead,visible:c.g.visible})),ball:{x:ball.p.x,y:ball.p.y,z:ball.p.z,vx:ball.v.x,vy:ball.v.y,vz:ball.v.z}};window.LanBridge.send(JSON.stringify(data));}
 
 // ---------- renderer / scene
 const renderer=new THREE.WebGLRenderer({antialias:false});
@@ -500,8 +509,9 @@ function stickMove(e){const r=st.getBoundingClientRect();let dx=(e.clientX-(r.le
 st.addEventListener('pointerdown',e=>{sid=e.pointerId;st.setPointerCapture(sid);stickMove(e);audioInit();});
 st.addEventListener('pointermove',e=>{if(e.pointerId===sid)stickMove(e);});
 const endS=e=>{if(e.pointerId===sid){sid=null;touchStick.x=touchStick.y=0;kn.style.left='45px';kn.style.top='45px';}};
-st.addEventListener('pointerup',endS);st.addEventListener('pointercancel',endS);
-function hold(id,f){const b=$(id);b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);f(true);audioInit();});const u=()=>f(false);b.addEventListener('pointerup',u);b.addEventListener('pointercancel',u);}
+st.addEventListener('pointerup',endS);st.addEventListener('pointercancel',endS);st.addEventListener('lostpointercapture',endS);
+addEventListener('blur',()=>{sid=null;touchStick.x=touchStick.y=0;kn.style.left='45px';kn.style.top='45px';tb.j=tb.b=tb.d=false;tb.r=0;Object.keys(keys).forEach(k=>keys[k]=false);});
+function hold(id,f){const b=$(id);b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);f(true);audioInit();});const u=()=>f(false);b.addEventListener('pointerup',u);b.addEventListener('pointercancel',u);b.addEventListener('lostpointercapture',u);}
 hold('bj',v=>tb.j=v);hold('bb',v=>tb.b=v);hold('bd',v=>tb.d=v);hold('br',v=>tb.r=v?1:0);
 $('bc').addEventListener('pointerdown',()=>toggleBallCam());
 // ---------- mando (PS4 / PS5 / Xbox, mapeo estándar)
@@ -1192,6 +1202,7 @@ $('trreset').addEventListener('click',()=>resetTraining());
 const upd=(dt)=>{
   if(state==='result'){stepParts(dt);resT+=dt;if(resWin&&resT>2.2){resT=0;confettiBurst(0);}return;}
   if(state==='menu'||state==='end'||state==='paused')return;
+  if(lanRole==='host'&&lanRemote){lanInputAge+=dt;if(lanInputAge>0.20){lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0};Object.assign(lanRemote.in,lanRemoteInput);}}
   if(lanRole==='client'&&lanGameStarted){readHuman();if(lanRole==='client'&&lanGameStarted){sendLanInput(dt);$('spd').textContent=Math.round(human.v.length()*3.6)+' km/h';drawBoost();}return;}
   readHuman();
   if(state==='paused')return;
@@ -1206,7 +1217,7 @@ const upd=(dt)=>{
     const frozen=state==='count';
     const sub=2,sdt=dt/sub;
     for(let s=0;s<sub;s++){
-      for(const c of cars){if(!c.human&&!c.remote)botAI(c,sdt);else if(c.remote)Object.assign(c.in,lanRemoteInput);
+      for(const c of cars){if(!c.human&&!c.remote)botAI(c,sdt);else if(c.remote){if(lanInputAge>0.20)Object.assign(c.in,{x:0,y:0,jump:false,boost:false,drift:false,roll:0});else Object.assign(c.in,lanRemoteInput);}
         if(c.fly>0){c.fly-=sdt;c.in.x=c.in.y=c.in.roll=0;c.in.jump=c.in.boost=c.in.drift=false;}
         if(frozen){c.in.y=0;c.in.boost=false;c.in.jump=false;}
         stepCar(c,sdt);}
@@ -1259,6 +1270,7 @@ function loop(now){
   fpsFrames++;if(now-fpsLast>=500){fpsDisplay=Math.round(fpsFrames*1000/(now-fpsLast));const ms=fpsFrames?((now-fpsLast)/fpsFrames):0;const pe=$('perf');if(pe)pe.textContent=fpsDisplay+' FPS · '+ms.toFixed(1)+' ms/frame';fpsFrames=0;fpsLast=now;}
   menuPad();
   upd(dt);
+  if(lanRole==='client'&&lanGameStarted)smoothLanSnapshot(dt);
   if(state==='paused'){}else if(human&&state==='replay')updateReplayCam(dt);else if(human&&state!=='menu')updCam(dt);else{const t=now/5000;if(showCar){showCar.yaw=t*2.2;showCar.g.position.copy(showCar.p);showCar.g.quaternion.copy(carQ(showCar));if(showCar.shadow){showCar.shadow.position.set(showCar.p.x,0.075,showCar.p.z);showCar.shadow.material.opacity=shadowMode==='dynamic'?0.28:0.58;}}camera.position.set(Math.sin(t)*11,3.6,Math.cos(t)*11);camera.lookAt(0,1,0);}
   ballShadow.visible=shadowMode!=='none'&&state!=='menu'&&state!=='result'&&state!=='end';
   for(const c of cars)if(c.shadow)c.shadow.visible=shadowMode!=='none'&&c.dead<=0&&state!=='menu'&&state!=='result'&&state!=='end';
