@@ -167,12 +167,18 @@ function attachWall(c,kind,fromUp){
 }
 function leaveWall(c,pos){
   const f=c.wallForward;if(Math.abs(f.x)+Math.abs(f.z)>0.05)c.yaw=Math.atan2(f.x,f.z);
-  c.wall=null;c.pitch=0;c.roll=0;
+  c.wall=null;c.pitch=0;c.roll=0;c.wallCool=0.6;
   if(pos==='ground'){c.ground=true;c.p.y=0.7;c.v.y=0;c.jumps=1;}else{c.ground=false;c.jumps=1;c.jt=0;}
 }
 function stepWallCar(c,dt){
   const i=c.in,jp=i.jump&&!c.jprev;c.jprev=i.jump;
-  if(jp){c.v.addScaledVector(c.wallUp,13);leaveWall(c,'air');return;}
+  const dropRoof=c.wall==='roof'&&(jp||i.drift);
+  if(jp||dropRoof){
+    const wasRoof=c.wall==='roof';
+    c.v.addScaledVector(c.wallUp,wasRoof?6:14);
+    if(wasRoof)c.v.multiplyScalar(0.7);
+    leaveWall(c,'air');c.jumps=1;c.jt=0;return;
+  }
   c.wallT=(c.wallT||0)+dt;
   const turn=-i.x*2.2*dt,rot=new THREE.Quaternion().setFromAxisAngle(c.wallUp,turn);c.wallForward.applyQuaternion(rot).projectOnPlane(c.wallUp).normalize();
   const accel=i.boost&&c.boost>0;let speed=c.v.dot(c.wallForward);
@@ -388,13 +394,14 @@ function stepCar(c,dt){
   if(c.ground)c.p.addScaledVector(c.v,dt);
   // Attach to vertical walls at speed; jump detaches, roof connects from the wall.
   const inGoalX=Math.abs(c.p.x)<GW-1.2;
-  if(c.human&&!c.wall&&c.dead<=0&&c.v.length()>9&&state!=='goal'){
+  c.wallCool=Math.max(0,(c.wallCool||0)-dt);
+  if(c.human&&!c.wall&&c.wallCool<=0&&c.dead<=0&&c.v.length()>9&&state!=='goal'){
     if(c.p.x>W-2&&c.v.x>3)attachWall(c,'x+');
     else if(c.p.x<-W+2&&c.v.x<-3)attachWall(c,'x-');
     else if(c.p.z>L-2&&c.v.z>3&&!inGoalX)attachWall(c,'z+');
     else if(c.p.z<-L+2&&c.v.z<-3&&!inGoalX)attachWall(c,'z-');
   }
-  if(c.human&&!c.wall&&c.p.y>H-1.35&&c.v.length()>10&&!c.ground)attachWall(c,'roof');
+  if(c.human&&!c.wall&&c.wallCool<=0&&c.p.y>H-1.35&&c.v.length()>10&&!c.ground)attachWall(c,'roof');
   const zl=inGoalX?L+GD-1.5:L-1.5;
   if(c.p.z>zl){c.p.z=zl;if(c.v.z>0)c.v.z*=-0.2;}if(c.p.z<-zl){c.p.z=-zl;if(c.v.z<0)c.v.z*=-0.2;}
   if(Math.abs(c.p.z)>L-1.5&&inGoalX==false){}
