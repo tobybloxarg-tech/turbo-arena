@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Turbo Arena</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none}
+#score{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:0;font-weight:900;font-size:28px}
+#score div{padding:4px 16px;min-width:56px;text-align:center}
+#sb{background:#1e6bff}#so{background:#ff8a1e}#tm{background:#000a;font-size:22px;min-width:84px}
+#msg{position:absolute;top:30%;width:100%;text-align:center;font-size:64px;font-weight:900;text-shadow:0 4px 12px #000}
+#boost{position:absolute;right:14px;top:60px;width:90px;height:90px}
+#spd{position:absolute;right:14px;top:154px;width:90px;text-align:center;font-size:15px;font-weight:700}
+#stick{position:fixed;left:24px;bottom:24px;width:140px;height:140px;border-radius:50%;background:#ffffff22;border:2px solid #fff6;pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:45px;top:45px;width:50px;height:50px;border-radius:50%;background:#fffa}
+.b{position:fixed;width:68px;height:68px;border-radius:50%;border:2px solid #fff8;background:#ffffff26;color:#fff;font-weight:900;font-size:13px;pointer-events:auto;touch-action:manipulation}
+#bj{right:24px;bottom:100px}#bb{right:104px;bottom:44px;background:#ff8a1e66}#bd{right:104px;bottom:128px}#bc{right:184px;bottom:90px;width:56px;height:56px}#br{right:184px;bottom:158px;width:56px;height:56px}
+#menu{position:fixed;inset:0;background:radial-gradient(#13306e,#050914);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;z-index:5;overflow:auto;padding:10px}
+#menu h1{margin:0;font-size:44px;letter-spacing:3px}#menu h1 span{color:#ff8a1e}
+#menu p{margin:2px;color:#cbd6ff;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.opt{padding:12px 16px;border-radius:10px;border:2px solid #fff5;background:#0003;color:#fff;font-weight:700;font-size:15px;min-height:44px}
+.opt.on{background:#1e6bff;border-color:#fff}
+#go{padding:16px 46px;font-size:22px;font-weight:900;border:0;border-radius:12px;background:#ff8a1e;color:#fff;min-height:56px}
+.hid{display:none!important}
+</style>
+</head>
+<body>
+<noscript>Turbo Arena necesita JavaScript.</noscript>
+<div id="menu">
+<h1>TURBO <span>ARENA</span></h1>
+<p>Fútbol con autos con cohete. Juntá turbo, saltá, hacé flips y metele gol al rival.</p>
+<p>Modo</p><div class="row" id="gm"><button class="opt" data-v="1">1 vs 1</button><button class="opt" data-v="2">2 vs 2</button><button class="opt on" data-v="3">3 vs 3</button><button class="opt" data-v="0">Entrenamiento</button></div>
+<p>Dificultad bots</p><div class="row" id="gd"><button class="opt" data-v="0">Fácil</button><button class="opt on" data-v="1">Medio</button><button class="opt" data-v="2">Difícil</button></div>
+<p>Duración</p><div class="row" id="gt"><button class="opt" data-v="60">1 min</button><button class="opt on" data-v="180">3 min</button><button class="opt" data-v="300">5 min</button></div>
+<p>Color de tu auto</p><div class="row" id="gc"><button class="opt on" data-v="0x1e6bff" style="background:#1e6bff"></button><button class="opt" data-v="0x22cc55" style="background:#22cc55"></button><button class="opt" data-v="0xdd2255" style="background:#dd2255"></button><button class="opt" data-v="0xaa44ff" style="background:#aa44ff"></button></div>
+<button id="go">JUGAR</button>
+<p>Teclado: WASD/flechas · Espacio salto (doble salto = flip) · Shift turbo · Ctrl derrape · Q/E giro · C cámara · M sonido<br>Celular: joystick izquierdo y botones a la derecha.</p>
+</div>
+<div id="hud" class="hid">
+<div id="score"><div id="sb">0</div><div id="tm">3:00</div><div id="so">0</div></div>
+<div id="msg"></div>
+<canvas id="bc2" width="90" height="90" style="position:absolute;right:14px;top:60px"></canvas>
+<div id="spd">0 km/h</div>
+</div>
+<div id="stick" class="hid"><div id="knob"></div></div>
+<button class="b hid" id="bj">SALTO</button><button class="b hid" id="bb">TURBO</button><button class="b hid" id="bd">DERRAPE</button><button class="b hid" id="bc">CAM</button><button class="b hid" id="br">ROLL</button>
+<script type="module" src="game.js"></script>
+</body>
+</html>
