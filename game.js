@@ -386,7 +386,7 @@ const DIFF=[
  {n:'Fácil',  thr:0.62,boost:0.25,react:0.30,err:0.30,hor:0.0,jump:0.15,demo:0,   shoot:0,   spd:19,pads:0.4},
  {n:'Normal', thr:0.82,boost:0.55,react:0.18,err:0.15,hor:0.6,jump:0.45,demo:0,   shoot:0.4, spd:23,pads:0.7},
  {n:'Difícil',thr:0.95,boost:0.85,react:0.09,err:0.06,hor:1.2,jump:0.8, demo:0.35,shoot:0.8, spd:27,pads:1},
- {n:'Extremo',thr:1.0, boost:1.0, react:0.04,err:0.0, hor:2.0,jump:1.0, demo:1.0, shoot:1.0, spd:31,pads:1}];
+ {n:'Extremo',thr:1.0, boost:1.0, react:0.035,err:0.0,hor:2.0,jump:1.0,demo:0.65,shoot:1.0,spd:36,pads:1}];
 const DIFF_COL=['#7dff9a','#7ad0ff','#ffb347','#ff4d4d'];
 // Predicción de la pelota: simula rebotes en piso, paredes y techo hasta 2 segundos
 let ballPath=[],pathT=0;
@@ -441,11 +441,12 @@ function botAI(c,dt){
     let tx,tz,sx,sz;
     const offense=()=>{
       // Apuntar al arco rival, con margen respecto del poste; colocarse detrás de la pelota.
-      const gx=clampN(-ball.p.x*0.28,-GW*0.42,GW*0.42);
+      const gx=clampN(-q.x*0.30,-GW*0.48,GW*0.48);
       sx=gx-q.x;sz=dir*L-q.z;const sl=Math.hypot(sx,sz)||1;sx/=sl;sz/=sl;
-      tx=q.x-sx*(BR+2.4);tz=q.z-sz*(BR+2.4);
-      if(hdist<11){tx=q.x;tz=q.z;c.attack=true;}
-      c.tBoost=sp<48&&c.boost>4;c.ty=q.y;
+      // Atacar el punto de intercepción desde atrás: no apuntar al centro de la pelota,
+      // así el auto llega por el lado correcto y no se frena antes del contacto.
+      tx=q.x-sx*(BR+3.8);tz=q.z-sz*(BR+3.8);
+      c.attack=hdist<15;c.tBoost=sp<52&&c.boost>3;c.ty=q.y;
     };
     if(danger){
       // Quien llega primero despeja; sus compañeros protegen el centro de su arco.
@@ -454,8 +455,8 @@ function botAI(c,dt){
         const clearQ=threat||q;
         const side=clearQ.x>=0?1:-1; // despeje hacia la banda más cercana
         sx=side*0.72;sz=dir*0.70;
-        tx=clearQ.x-sx*(BR+3);tz=clearQ.z-sz*(BR+3);
-        c.attack=hdist<10;if(c.attack){tx=ball.p.x;tz=ball.p.z;}
+        tx=clearQ.x-sx*(BR+3.8);tz=clearQ.z-sz*(BR+3.8);
+        c.attack=hdist<14;
         c.tBoost=sp<35&&c.boost>8;c.ty=clearQ.y;
       }else{
         tx=clampN((threat||q).x*0.45,-GW+3,GW-3);tz=own*(L-13);
@@ -470,12 +471,19 @@ function botAI(c,dt){
       // Último hombre: mantenerse entre la pelota y el arco propio.
       tx=clampN(ball.p.x*0.38,-GW+4,GW-4);tz=own*(L-17);
     }
+    // Al quedar alineado detrás, atravesar el punto de contacto en vez de
+    // quedarse girando alrededor del punto de preparación.
+    if(c.attack&&sx!==undefined&&sz!==undefined){
+      const dxq=q.x-c.p.x,dzq=q.z-c.p.z;
+      const ahead=dxq*sx+dzq*sz,sideways=Math.abs(dxq*sz-dzq*sx);
+      if(ahead>0&&ahead<13&&sideways<4.5){tx=q.x+sx*4;tz=q.z+sz*4;}
+    }
     // Si el bot está delante de la pelota, rodearla por un costado en lugar
     // de atravesarla en dirección a su propio arco.
-    if((rank===0||danger&&hdist<11)&&(c.p.z-ball.p.z)*dir>2&&hdist<18){
+    if((rank===0||danger&&hdist<11)&&(c.p.z-ball.p.z)*dir>4&&hdist<14){
       const side=c.p.x>=ball.p.x?1:-1;
-      tx=ball.p.x+side*(BR+7);tz=ball.p.z+own*8;
-      c.attack=false;c.tBoost=false;
+      tx=ball.p.x+side*(BR+5);tz=ball.p.z+own*(BR+5);
+      c.attack=false;c.tBoost=sp<25&&c.boost>8;
     }
     // Buscar recarga sólo si no hay peligro inmediato ni una jugada de ataque cercana.
     if(!danger&&c.boost<28&&(rank>0||hdist>30)){
@@ -495,15 +503,18 @@ function botAI(c,dt){
     c.aerial=false;
     i.x=clampN(-da*2.6,-1,1);
     let thr=d.thr;
-    if(Math.abs(da)>1.3)thr*=0.55;
+    // Sharp turns slow down instead of overshooting the interception point.
+    if(Math.abs(da)>1.35)thr*=0.25;
+    else if(Math.abs(da)>0.8)thr*=0.62;
     if(tdist<5&&!c.attack&&!c.demo){thr=sp>7?-0.6:0.15;}
+    else if(tdist<8&&c.attack&&Math.abs(da)<0.45&&sp>32)thr*=0.65;
     i.y=thr;
-    i.drift=Math.abs(da)>0.9&&sp>16&&d.jump>0.4;
+    i.drift=Math.abs(da)>0.75&&sp>13&&d.jump>0.4;
     i.boost=!!(c.tBoost&&c.boost>4&&Math.abs(da)<0.22&&(tdist>9||c.attack||c.demo)&&sp<46&&Math.random()<0.4+0.6*d.boost);
     c.jt2=(c.jt2||0)-dt;
     if(c.jt2<=0&&state==='play'){
-      if(c.attack&&hdist<8.5&&faceBall&&ball.p.y<6&&Math.random()<d.jump*0.5){i.jump=true;c.jt2=1;c.botFlip=true;}
-      else if(c.rank===0&&ball.p.y>=5&&ball.p.y<16&&hdist<20&&d.jump>=0.8&&c.boost>25&&faceBall){i.jump=true;c.jt2=1.5;c.aerial=true;c.botFlip=false;}
+      if(c.attack&&hdist<7.5&&faceBall&&Math.abs(da)<0.42&&ball.p.y<5.5&&Math.random()<(d.n==='Extremo'?0.18:d.jump*0.5)){i.jump=true;c.jt2=1;c.botFlip=true;}
+      else if(c.rank===0&&ball.p.y>=5&&ball.p.y<13&&hdist<14&&Math.abs(da)<0.35&&d.jump>=0.8&&c.boost>25&&faceBall){i.jump=true;c.jt2=1.5;c.aerial=true;c.botFlip=false;}
     }
   }else{
     i.drift=false;
