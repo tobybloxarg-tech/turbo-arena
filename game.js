@@ -303,7 +303,23 @@ function kickoff(){
 }
 // ---------- input
 const keys={};let touchStick={x:0,y:0},tb={j:false,b:false,d:false,r:0};
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyC')ballCam=!ballCam;if(e.code==='KeyM')muted=!muted;if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();});
+let camYawOffset=0,camPitch=0.46,camPointer=null;
+function recenterCamera(){camYawOffset=0;camPitch=0.46;}
+function toggleBallCam(){ballCam=!ballCam;recenterCamera();}
+renderer.domElement.style.touchAction='none';
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(!human||state==='menu'||state==='result'||e.clientX<innerWidth*0.40)return;
+  camPointer={id:e.pointerId,x:e.clientX,y:e.clientY};
+  renderer.domElement.setPointerCapture(e.pointerId);e.preventDefault();
+},{passive:false});
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(!camPointer||camPointer.id!==e.pointerId)return;
+  const dx=e.clientX-camPointer.x,dy=e.clientY-camPointer.y;camPointer.x=e.clientX;camPointer.y=e.clientY;
+  camYawOffset+=dx*0.007;camPitch=Math.max(-0.04,Math.min(1.12,camPitch-dy*0.006));e.preventDefault();
+},{passive:false});
+const endCam=e=>{if(camPointer&&camPointer.id===e.pointerId)camPointer=null;};
+renderer.domElement.addEventListener('pointerup',endCam);renderer.domElement.addEventListener('pointercancel',endCam);
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyC')toggleBallCam();if(e.code==='KeyM')muted=!muted;if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 const st=$('stick'),kn=$('knob');let sid=null;
 function stickMove(e){const r=st.getBoundingClientRect();let dx=(e.clientX-(r.left+70))/50,dy=(e.clientY-(r.top+70))/50;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}
@@ -314,7 +330,7 @@ const endS=e=>{if(e.pointerId===sid){sid=null;touchStick.x=touchStick.y=0;kn.sty
 st.addEventListener('pointerup',endS);st.addEventListener('pointercancel',endS);
 function hold(id,f){const b=$(id);b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);f(true);audioInit();});const u=()=>f(false);b.addEventListener('pointerup',u);b.addEventListener('pointercancel',u);}
 hold('bj',v=>tb.j=v);hold('bb',v=>tb.b=v);hold('bd',v=>tb.d=v);hold('br',v=>tb.r=v?1:0);
-$('bc').addEventListener('pointerdown',()=>{ballCam=!ballCam;});
+$('bc').addEventListener('pointerdown',()=>toggleBallCam());
 // ---------- mando (PS4 / PS5 / Xbox, mapeo estándar)
 // X salta, Círculo turbo, Cuadrado derrape, Triángulo cámara, R2 acelera, L2 frena, L1/R1 giro aéreo, Options pausa
 function getPad(){const l=navigator.getGamepads?navigator.getGamepads():[];for(const g of l){if(g&&g.connected)return g;}return null;}
@@ -335,7 +351,7 @@ function readHuman(){
     if(air)y+=-dz(gp.axes[1]);   // en el aire, el stick controla cabeceo
     gj=bp(0);gb=bp(1);gd=bp(2);
     gr=(bp(5)?1:0)-(bp(4)?1:0);  // R1 / L1 giro aéreo
-    if(padEdge(gp,3))ballCam=!ballCam;
+    if(padEdge(gp,3))toggleBallCam();
     if(padEdge(gp,9)||padEdge(gp,8))showMenu('');
     if(bp(10)){/* R3 reservado */}
   }
@@ -822,19 +838,21 @@ const upd=(dt)=>{
 function updCam(dt){
   const c=human;if(!c)return;
   const tgt=tv.copy(c.p);
+  let baseYaw;
+  let look;
   if(ballCam){
     const dir=tv2.copy(ball.p).sub(c.p);dir.y=0;if(dir.lengthSq()<1)dir.set(Math.sin(c.yaw),0,Math.cos(c.yaw));dir.normalize();
-    const want=tv3.copy(c.p).addScaledVector(dir,-13);want.y=c.p.y+6;
-    camera.position.lerp(want,1-Math.exp(-7*dt));
-    const look=tv.copy(c.p).lerp(ball.p,0.55);look.y=Math.max(2,look.y*0.8);
-    camera.lookAt(look);
+    baseYaw=Math.atan2(dir.x,dir.z);
+    look=tv.copy(c.p).lerp(ball.p,0.55);look.y=Math.max(2,look.y*0.8);
   }else{
-    const f=tv2.set(Math.sin(c.yaw),0,Math.cos(c.yaw));
-    const want=tv3.copy(c.p).addScaledVector(f,-13);want.y=c.p.y+6;
-    camera.position.lerp(want,1-Math.exp(-7*dt));
-    camera.lookAt(tv.copy(c.p).addScaledVector(f,10).setY(2));
+    baseYaw=c.yaw;
+    look=tv.copy(c.p).add(tv2.set(Math.sin(c.yaw),0,Math.cos(c.yaw)).multiplyScalar(10));look.y=2;
   }
+  const a=baseYaw+camYawOffset,dist=13,cp=Math.cos(camPitch);
+  const want=tv3.set(c.p.x-Math.sin(a)*dist*cp,c.p.y+Math.sin(camPitch)*dist,c.p.z-Math.cos(a)*dist*cp);
+  camera.position.lerp(want,1-Math.exp(-10*dt));
   if(camera.position.y<1.5)camera.position.y=1.5;
+  camera.lookAt(look);
 }
 camera.position.set(0,30,-60);camera.lookAt(0,0,0);
 showMenu('');
