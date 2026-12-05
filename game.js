@@ -2,6 +2,7 @@ import * as THREE from './three.module.js';
 const $=id=>document.getElementById(id);
 const W=70,L=110,H=34,GW=20,GH=13,GD=16,BR=2,G=30;
 const cfg={diff:1,dur:180,color:0x1e6bff,model:0};
+try{const m=localStorage.getItem('ta-car-model'),c=localStorage.getItem('ta-car-color');if(m!==null)cfg.model=Math.max(0,Math.min(5,Number(m)||0));if(c!==null&&Number.isFinite(Number(c)))cfg.color=Number(c);}catch(e){}
 let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,playerName='Jugador';
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[0,1,2,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
@@ -20,7 +21,13 @@ $('po').addEventListener('click',e=>{
   if(e.target.closest('#fpsToggle')){showPerf=!showPerf;try{localStorage.setItem('ta-fps',showPerf?'1':'0');}catch(err){}updatePerfVisibility();}
   syncGraphicsButtons();
 });
-opt('gc',v=>{cfg.color=v;if(state!=='paused')buildShow();});opt('gmd',v=>{cfg.model=v;if(state!=='paused')buildShow();});
+document.querySelectorAll('#garageTabs [data-gtab]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#garageTabs [data-gtab]').forEach(x=>x.classList.toggle('active',x===b));
+  $('garageCars').classList.toggle('hid',b.dataset.gtab!=='cars');$('garageColors').classList.toggle('hid',b.dataset.gtab!=='colors');
+}));
+function syncGarageButtons(){document.querySelectorAll('#gmd .opt').forEach(b=>b.classList.toggle('on',Number(b.dataset.v)===cfg.model));document.querySelectorAll('#gc .opt').forEach(b=>b.classList.toggle('on',Number(b.dataset.v)===cfg.color));}
+opt('gc',v=>{cfg.color=v;try{localStorage.setItem('ta-car-color',String(v));}catch(e){}if(state!=='paused')buildShow();});
+opt('gmd',v=>{cfg.model=v;try{localStorage.setItem('ta-car-model',String(v));}catch(e){}if(state!=='paused')buildShow();});
 function panel(id){['pm','pp','pt','pg','po','pausePanel'].forEach(p=>$(p).classList.toggle('hid',p!==id));}
 $('trainingMenu').addEventListener('click',()=>panel('pt'));
 $('pt').addEventListener('click',e=>{const b=e.target.closest('button[data-train]');if(b){audioInit();startGame({mode:0,dur:99999,training:b.dataset.train});}});
@@ -1171,7 +1178,7 @@ function updCam(dt){
 }
 camera.position.set(0,30,-60);camera.lookAt(0,0,0);
 try{graphicsMode=localStorage.getItem('ta-gfx')||'lite';shadowMode=localStorage.getItem('ta-shadow')||(graphicsMode==='real'?'dynamic':'simple');effectsOn=localStorage.getItem('ta-fx')!=='0';showPerf=localStorage.getItem('ta-fps')==='1';}catch(e){}
-applyGraphics();updatePerfVisibility();syncGraphicsButtons();
+applyGraphics();updatePerfVisibility();syncGraphicsButtons();syncGarageButtons();
 showMenu('');
 let last=performance.now();
 function loop(now){
