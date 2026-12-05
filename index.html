@@ -89,6 +89,15 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 #menu .panel > *{flex-shrink:0}
 #pausePanel{width:min(370px,90vw)}#pauseExit{border-left-color:#ff9a3f;color:#ffe2c4}
 #pt,#po{width:min(370px,90vw)}
+.lan-rooms{display:flex;flex-direction:column;gap:6px;max-height:27vh;max-height:27dvh;overflow-y:auto;touch-action:pan-y}
+#menu .lan-room{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:10px;border:1px solid #38caff88;background:#081a2dcc;color:#fff;text-align:left}
+#menu .lan-room small{display:block;color:#96b5d2;font-size:11px;margin-top:4px}
+#lanStatus{min-height:20px;color:#70dcff}
+.lan-lobby{display:flex;flex-direction:column;gap:5px;padding:10px;border:1px solid #39c9ff66;background:#06162dcc}
+.lan-slots{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.lan-slots span{padding:10px 7px;text-align:center;border:1px solid #5a7894;background:#10253b;font-size:12px;font-weight:900;color:#dcefff}
+.lan-slots span:first-child{border-color:#38caff;color:#78e2ff}
+.lan-slots span:last-child{border-color:#ff9d4f;color:#ffd5a5}
 /* Pestañas y opciones del garaje */
 #garageTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:#040c19;border:1px solid #5f87aa44}
 #garageTabs .tab{min-height:38px;padding:8px 5px;border:1px solid transparent;background:transparent;color:#9fb6cf;font-size:11px;font-weight:900;letter-spacing:.6px;touch-action:manipulation}
@@ -120,7 +129,8 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 <div id="res"></div>
 <div class="panel hid" id="pausePanel"><button class="big pri" id="pauseResume">REANUDAR</button><button class="big" id="pauseOptions">OPCIONES</button><button class="big" id="pauseGarage">GARAJE</button><button class="big" id="pauseExit">SALIR DEL PARTIDO</button></div>
 <div class="panel" id="pm"><button class="big pri hid" id="nt">CONTINUAR TORNEO</button><button class="big pri" id="nj">JUGAR</button><button class="big" id="ng">GARAJE</button><button class="big" id="no">OPCIONES</button></div>
-<div class="panel hid" id="pp"><button class="big sm" data-m="1">1 VS 1</button><button class="big sm" data-m="2">2 VS 2</button><button class="big sm" data-m="3">3 VS 3</button><button class="big sm pri" data-m="c">COMPETITIVO</button><button class="big sm pri" data-m="t">TORNEO (4 PARTIDOS)</button><button class="big sm" id="trainingMenu">ENTRENAMIENTO</button><button class="big sm back">&lt; ATRÁS</button></div>
+<div class="panel hid" id="pp"><button class="big sm pri" data-m="lan">MULTIJUGADOR LAN</button><button class="big sm" data-m="1">1 VS 1</button><button class="big sm" data-m="2">2 VS 2</button><button class="big sm" data-m="3">3 VS 3</button><button class="big sm pri" data-m="c">COMPETITIVO</button><button class="big sm pri" data-m="t">TORNEO (4 PARTIDOS)</button><button class="big sm" id="trainingMenu">ENTRENAMIENTO</button><button class="big sm back">&lt; ATRÁS</button></div>
+<div class="panel hid" id="lanPanel"><div class="lbl">PARTIDAS EN TU RED WI‑FI</div><div class="row" id="lanActions"><button class="opt" id="lanRefresh">ACTUALIZAR LISTA</button><button class="opt on" id="lanCreate">CREAR PARTIDA LAN</button></div><div class="lbl" id="lanStatus">Buscando partidas cercanas…</div><div id="lanRooms" class="lan-rooms"></div><div class="lan-lobby hid" id="lanLobby"><div class="lbl">TU EQUIPO</div><div class="lan-slots"><span id="lanHostSlot">VOS</span><span>BOT</span></div><div class="lbl">EQUIPO INVITADO</div><div class="lan-slots"><span id="lanGuestSlot">ESPERANDO AMIGO…</span><span>BOT</span></div></div><div class="lbl">La partida empieza cuando se una tu amigo.</div><div class="row"><button class="big sm back">&lt; ATRÁS</button><button class="big sm hid" id="lanCancel">CANCELAR / SALIR</button></div></div>
 <div class="panel hid" id="pt"><div class="lbl">Elegí una práctica. Tocá REINICIAR para repetirla.</div><button class="big sm" data-train="free">LIBRE</button><button class="big sm" data-train="psycho">PSYCHO SHOT</button><button class="big sm" data-train="pinch">WALL PINCH</button><button class="big sm" data-train="kuxir">KUXIR PINCH</button><button class="big sm" data-train="groundpinch">GROUND PINCH</button><button class="big sm" data-train="cornerpinch">CORNER PINCH</button><button class="big sm" data-train="backboardpinch">BACKBOARD PINCH</button><button class="big sm" data-train="ceilingpinch">CEILING PINCH</button><button class="big sm" data-train="musty">MUSTY FLICK</button><button class="big sm" data-train="aerial">AÉREO AL ARCO</button><button class="big sm" data-train="wave">WAVE DASH</button><button class="big sm back">&lt; ATRÁS</button></div>
 <div class="panel hid" id="pg">
 <div class="lbl hid" id="garagePauseNote">Los cambios del garaje se aplican en la próxima partida.</div>
