@@ -669,8 +669,12 @@ function carBall(c){
         closing=c.v.length();pinchName='GROUND PINCH';pinchDir=new THREE.Vector3(c.v.x*0.18,0,ownDir).normalize();
       }
       if(pinchDir){
-        const rebound=(cur.training==='kuxir'||cur.training&&cur.training.endsWith('pinch'))?48:30+Math.min(24,closing*0.65);
-        ball.v.addScaledVector(pinchDir,Math.max(0,rebound-ball.v.dot(pinchDir)));
+        // Asistencia de puntería de pinch: orientar el disparo al arco rival,
+        // no solamente alejar la pelota de la pared.
+        const aimX=clampN(-ball.p.x*0.32,-GW*0.55,GW*0.55);
+        const goalAim=new THREE.Vector3(aimX-ball.p.x,Math.max(BR+1,GH*0.34)-ball.p.y,ownDir*(L+GD*0.45)-ball.p.z).normalize();
+        const shotSpeed=clampN(40+closing*0.58,46,70);
+        ball.v.copy(goalAim).multiplyScalar(shotSpeed);
         const now=performance.now();ball.pinchAt=now;ball.pinchCar=c;ball.pinchType=pinchName;
         if(now-(c.pinchT||0)>700){award(c,pinchName,35,'#63eaff');c.pinchT=now;if(c.human)sfxThud(0.85);}
       }
