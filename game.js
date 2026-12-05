@@ -20,12 +20,12 @@ $('po').addEventListener('click',e=>{
   if(e.target.closest('#fpsToggle')){showPerf=!showPerf;try{localStorage.setItem('ta-fps',showPerf?'1':'0');}catch(err){}updatePerfVisibility();}
   syncGraphicsButtons();
 });
-opt('gc',v=>{cfg.color=v;buildShow();});opt('gmd',v=>{cfg.model=v;buildShow();});
-function panel(id){['pm','pp','pt','pg','po'].forEach(p=>$(p).classList.toggle('hid',p!==id));}
+opt('gc',v=>{cfg.color=v;if(state!=='paused')buildShow();});opt('gmd',v=>{cfg.model=v;if(state!=='paused')buildShow();});
+function panel(id){['pm','pp','pt','pg','po','pausePanel'].forEach(p=>$(p).classList.toggle('hid',p!==id));}
 $('trainingMenu').addEventListener('click',()=>panel('pt'));
 $('pt').addEventListener('click',e=>{const b=e.target.closest('button[data-train]');if(b){audioInit();startGame({mode:0,dur:99999,training:b.dataset.train});}});
 $('nj').addEventListener('click',()=>panel('pp'));$('ng').addEventListener('click',()=>panel('pg'));$('no').addEventListener('click',()=>panel('po'));
-document.querySelectorAll('.back').forEach(b=>b.addEventListener('click',()=>panel('pm')));
+document.querySelectorAll('.back').forEach(b=>b.addEventListener('click',()=>panel(state==='paused'?'pausePanel':'pm')));
 $('pp').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;audioInit();
   const m=b.dataset.m;if(m==='t'){tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();}else if(m==='c')startGame({mode:3,dur:300,comp:true});else startGame({mode:Number(m),dur:cfg.dur});});
 $('nt').addEventListener('click',()=>{audioInit();if(tourney)playRound();});
@@ -450,7 +450,7 @@ function readHuman(){
     gj=bp(0);gb=bp(1);gd=bp(2);
     gr=(bp(5)?1:0)-(bp(4)?1:0);  // R1 / L1 giro aéreo
     if(padEdge(gp,3))toggleBallCam();
-    if(padEdge(gp,9)||padEdge(gp,8))showMenu('');
+    if(padEdge(gp,9)||padEdge(gp,8))togglePause();
     if(bp(10)){/* R3 reservado */}
   }
   i.x=Math.max(-1,Math.min(1,x));i.y=Math.max(-1,Math.min(1,y));
@@ -461,7 +461,8 @@ function readHuman(){
 let menuFocus=0,menuPrev={};
 function menuBtns(){return [...document.querySelectorAll('#menu button, #rs button')].filter(b=>b.offsetParent!==null);}
 function menuPad(){
-  if(state!=='menu'&&state!=='result')return;const gp=getPad();if(!gp)return;
+  if(state!=='menu'&&state!=='result'&&state!=='paused')return;const gp=getPad();if(!gp)return;
+  if(state==='paused'&&(padEdge(gp,9)||padEdge(gp,8))){closePause();return;}
   const e=(k,v)=>{const r=v&&!menuPrev[k];menuPrev[k]=v;return r;};
   const up=e('u',!!(gp.buttons[12]&&gp.buttons[12].pressed)||gp.axes[1]<-0.6);
   const dn=e('d',!!(gp.buttons[13]&&gp.buttons[13].pressed)||gp.axes[1]>0.6);
@@ -476,6 +477,7 @@ function menuPad(){
   l.forEach((b,k)=>b.classList.toggle('padf',k===menuFocus));
   if(ok){audioInit();l[menuFocus].click();menuFocus=0;}
   if(bk&&state==='result'){$('rmn').click();menuFocus=0;}
+  else if(bk&&state==='paused'&&!document.querySelector('#menu .panel:not(.hid) .back')){closePause();menuFocus=0;}
   else if(bk){const back=document.querySelector('#menu .panel:not(.hid) .back');if(back){back.click();menuFocus=0;}}
 }
 addEventListener('gamepadconnected',()=>{if(state==='menu')$('res').textContent='Mando conectado: D-pad o stick para moverte, X para elegir, O para volver';});
@@ -1092,12 +1094,28 @@ function startGame(m){
   $('menu').classList.add('hid');$('hud').classList.remove('hid');
   ['stick','bj','bb','bd','bc','br','pz'].forEach(x=>$(x).classList.remove('hid'));$('trreset').classList.toggle('hid',!m.training);$('trinfo').classList.toggle('hid',!m.training);msg('');newMatch();if(m.training)resetTraining();
 }
-$('pz').addEventListener('click',()=>{if(state!=='menu')showMenu('');});
+let pauseReturnState='play';
+function openPause(){
+  if(!['play','goal','count','replay'].includes(state))return;
+  pauseReturnState=state;state='paused';menuFocus=0;touchStick.x=touchStick.y=0;sid=null;kn.style.left='45px';kn.style.top='45px';tb.j=tb.b=tb.d=false;tb.r=0;camPointer=null;if(engG)engG.gain.value=0;if(bG)bG.gain.value=0;$('garagePauseNote').classList.remove('hid');$('menu').classList.remove('hid');panel('pausePanel');$('res').textContent='PARTIDA EN PAUSA';
+}
+function closePause(){
+  if(state!=='paused')return;
+  state=pauseReturnState;$('garagePauseNote').classList.add('hid');$('menu').classList.add('hid');
+  if(human){human.in.jump=false;human.in.boost=false;human.in.drift=false;human.in.x=human.in.y=human.in.roll=0;}
+}
+function togglePause(){if(state==='paused')closePause();else openPause();}
+$('pauseResume').addEventListener('click',closePause);
+$('pauseOptions').addEventListener('click',()=>panel('po'));
+$('pauseGarage').addEventListener('click',()=>panel('pg'));
+$('pauseExit').addEventListener('click',()=>{$('garagePauseNote').classList.add('hid');showMenu('');});
+$('pz').addEventListener('click',togglePause);
 $('trreset').addEventListener('click',()=>resetTraining());
 const upd=(dt)=>{
   if(state==='result'){stepParts(dt);resT+=dt;if(resWin&&resT>2.2){resT=0;confettiBurst(0);}return;}
-  if(state==='menu'||state==='end')return;
+  if(state==='menu'||state==='end'||state==='paused')return;
   readHuman();
+  if(state==='paused')return;
   if(state==='replay'){applyReplay(dt);stTimer-=dt;if(stTimer<=0)finishGoalSequence();stepParts(dt);return;}
   if(state==='count'){stTimer-=dt;msg(stTimer>0.2?String(Math.ceil(stTimer-0.2)):'¡YA!');
     if(Math.ceil(stTimer)!==Math.ceil(stTimer+dt))beep(440,0.15,'sine',0.2);
@@ -1162,7 +1180,7 @@ function loop(now){
   fpsFrames++;if(now-fpsLast>=500){fpsDisplay=Math.round(fpsFrames*1000/(now-fpsLast));const ms=fpsFrames?((now-fpsLast)/fpsFrames):0;const pe=$('perf');if(pe)pe.textContent=fpsDisplay+' FPS · '+ms.toFixed(1)+' ms/frame';fpsFrames=0;fpsLast=now;}
   menuPad();
   upd(dt);
-  if(human&&state==='replay')updateReplayCam(dt);else if(human&&state!=='menu')updCam(dt);else{const t=now/5000;if(showCar){showCar.yaw=t*2.2;showCar.g.position.copy(showCar.p);showCar.g.quaternion.copy(carQ(showCar));if(showCar.shadow){showCar.shadow.position.set(showCar.p.x,0.075,showCar.p.z);showCar.shadow.material.opacity=shadowMode==='dynamic'?0.28:0.58;}}camera.position.set(Math.sin(t)*11,3.6,Math.cos(t)*11);camera.lookAt(0,1,0);}
+  if(state==='paused'){}else if(human&&state==='replay')updateReplayCam(dt);else if(human&&state!=='menu')updCam(dt);else{const t=now/5000;if(showCar){showCar.yaw=t*2.2;showCar.g.position.copy(showCar.p);showCar.g.quaternion.copy(carQ(showCar));if(showCar.shadow){showCar.shadow.position.set(showCar.p.x,0.075,showCar.p.z);showCar.shadow.material.opacity=shadowMode==='dynamic'?0.28:0.58;}}camera.position.set(Math.sin(t)*11,3.6,Math.cos(t)*11);camera.lookAt(0,1,0);}
   ballShadow.visible=shadowMode!=='none'&&state!=='menu'&&state!=='result'&&state!=='end';
   for(const c of cars)if(c.shadow)c.shadow.visible=shadowMode!=='none'&&c.dead<=0&&state!=='menu'&&state!=='result'&&state!=='end';
   if(showCar&&showCar.shadow)showCar.shadow.visible=shadowMode!=='none'&&(state==='menu'||state==='result');
