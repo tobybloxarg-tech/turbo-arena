@@ -174,9 +174,10 @@ function stepWallCar(c,dt){
   const i=c.in,jp=i.jump&&!c.jprev;c.jprev=i.jump;
   const dropRoof=c.wall==='roof'&&(jp||i.drift);
   if(jp||dropRoof){
-    const wasRoof=c.wall==='roof';
+    const wasRoof=c.wall==='roof',side=c.wallForward.clone();
     c.v.addScaledVector(c.wallUp,wasRoof?6:14);
     if(wasRoof)c.v.multiplyScalar(0.7);
+    if(!wasRoof&&i.y>0.45){c.v.addScaledVector(side,12);if(i.boost&&c.boost>0){c.v.addScaledVector(side,7);c.boost=Math.max(0,c.boost-8);}award(c,'WALL DASH',20,'#ffbf66');if(c.human)sfxWhoosh(1200,0.3,0.2);}
     leaveWall(c,'air');c.jumps=1;c.jt=0;return;
   }
   c.wallT=(c.wallT||0)+dt;
@@ -473,13 +474,17 @@ function stepCar(c,dt){
         c.hf=c.fdz<0&&!c.fdx;c.hfDir=Math.sign(i.x)||1;c.fAge=0;
         c.fdx=-c.fdx;
         sfxWhoosh(900,0.35,0.22);
-      }else{c.v.y+=10;sfxWhoosh(500,0.2,0.12);}
+      }else{
+        c.v.y+=10;sfxWhoosh(500,0.2,0.12);
+        if(accel&&performance.now()-(c.lastJumpTap||0)<360){c.v.y+=5;const ff=Math.sin(c.yaw),fz=Math.cos(c.yaw);c.v.x+=ff*4;c.v.z+=fz*4;award(c,'FAST AERIAL',20,'#77e9ff');}
+      }
+      c.lastJumpTap=performance.now();
     }
     const sp=c.v.length();if(sp>60)c.v.multiplyScalar(60/sp);
     c.p.addScaledVector(c.v,dt);
     if(c.p.y<=0.7){if(c.human&&c.v.y<-6)sfxThud(Math.min(1,-c.v.y/25)*0.6);
       if(c.fAge<0.75&&c.fAge>0.05&&c.v.y<-3&&Math.hypot(c.v.x,c.v.z)>6&&c.wall===null){const ff=Math.sin(c.yaw),fg=Math.cos(c.yaw);const sg=(c.v.x*ff+c.v.z*fg)>=0?1:-1;c.v.x+=ff*sg*13;c.v.z+=fg*sg*13;award(c,'WAVE DASH',20);if(c.human){sfxWhoosh(1100,0.25,0.2);rumble(150,0.3,0.6);}}
-      c.fAge=99;c.p.y=0.7;c.v.y=0;c.ground=true;c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
+      c.fAge=99;c.flipResetLock=false;c.p.y=0.7;c.v.y=0;c.ground=true;c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}
     if(c.p.y>H-1){c.p.y=H-1;c.v.y=Math.min(0,c.v.y);}
   }
   if(c.ground)c.p.addScaledVector(c.v,dt);
@@ -516,6 +521,8 @@ function carBall(c){
     if(d<1e-4){df.set(0,1,0);d=0;}else df.divideScalar(d);
     df.applyQuaternion(q);
     ball.p.addScaledVector(df,BR-d);
+    if(!c.ground&&!c.wall&&c.jumps===0&&!c.flipResetLock&&loc.y<-0.12&&Math.abs(loc.x)<1.15&&Math.abs(loc.z)<2.0){c.jumps=1;c.jt=0;c.flipResetLock=true;award(c,'FLIP RESET',30,'#7affef');}
+    if(c.ground)c.flipResetLock=false;
     tv.copy(ball.v).sub(c.v);const vn=tv.dot(df);
     if(vn<0){
       const sp=c.v.length();
