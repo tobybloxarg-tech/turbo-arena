@@ -1,6 +1,6 @@
 import * as THREE from './three.module.js';
 const $=id=>document.getElementById(id);
-const W=40,L=62,H=20,GW=13,GH=9,GD=10,BR=2,G=30;
+const W=54,L=84,H=26,GW=16,GH=10.5,GD=12,BR=2,G=30;
 const cfg={diff:1,dur:180,color:0x1e6bff,model:0};
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[0,1,1,2],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
@@ -25,8 +25,8 @@ function menuOffset(){camera.setViewOffset(innerWidth,innerHeight,-innerWidth*(i
 addEventListener('resize',resize);resize();
 scene.add(new THREE.HemisphereLight(0xbcd0ff,0x223344,1.1));
 const sun=new THREE.DirectionalLight(0xffffff,0.9);sun.position.set(30,80,20);scene.add(sun);
-const l1=new THREE.PointLight(0x3377ff,1.2,120);l1.position.set(0,16,-48);scene.add(l1);
-const l2=new THREE.PointLight(0xff8a1e,1.2,120);l2.position.set(0,16,48);scene.add(l2);
+const l1=new THREE.PointLight(0x3377ff,1.2,170);l1.position.set(0,20,-62);scene.add(l1);
+const l2=new THREE.PointLight(0xff8a1e,1.2,170);l2.position.set(0,20,62);scene.add(l2);
 // field texture
 (function(){
   const c=document.createElement('canvas');c.width=512;c.height=700;const g=c.getContext('2d');
@@ -101,10 +101,10 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
   }
   // anillo de neón alrededor de la cancha y línea central
   const ring=new THREE.Mesh(new THREE.BoxGeometry(W*2+2,0.15,L*2+2),new THREE.MeshBasicMaterial({color:0x143a7a}));ring.position.y=-0.15;scene.add(ring);
-  const mid=new THREE.Mesh(new THREE.CircleGeometry(10,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.16}));mid.rotation.x=-Math.PI/2;mid.position.y=0.05;scene.add(mid);
+  const mid=new THREE.Mesh(new THREE.CircleGeometry(13,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.16}));mid.rotation.x=-Math.PI/2;mid.position.y=0.05;scene.add(mid);
   // marcadores de color en las bases de los arcos
   for(const sz of[-1,1]){const c=sz<0?0x1e6bff:0xff8a1e;
-    const g=new THREE.Mesh(new THREE.CircleGeometry(14,32),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.28}));g.rotation.x=-Math.PI/2;g.position.set(0,0.06,sz*(L-8));scene.add(g);
+    const g=new THREE.Mesh(new THREE.CircleGeometry(18,32),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.28}));g.rotation.x=-Math.PI/2;g.position.set(0,0.06,sz*(L-8));scene.add(g);
     // banner sobre el arco
     const bn=new THREE.Mesh(new THREE.BoxGeometry(GW*2+6,3,0.6),new THREE.MeshBasicMaterial({color:c}));bn.position.set(0,GH+3,sz*(L+GD));scene.add(bn);
     // red del arco
@@ -112,8 +112,8 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
   }
   // techo de luces tenue
   const roofL=new THREE.Mesh(new THREE.BoxGeometry(W*2,0.4,2),new THREE.MeshBasicMaterial({color:0x66aaff,transparent:true,opacity:0.6}));
-  for(const z of[-40,-20,0,20,40]){const r=roofL.clone();r.position.set(0,H-0.2,z);scene.add(r);}
-  scene.fog=new THREE.Fog(0x0a1230,120,330);camera.far=600;camera.updateProjectionMatrix();
+  for(const z of[-64,-42,-21,0,21,42,64]){const r=roofL.clone();r.position.set(0,H-0.2,z);scene.add(r);}
+  scene.fog=new THREE.Fog(0x0a1230,160,420);camera.far=800;camera.updateProjectionMatrix();
 })();
 // ball
 const ball={m:new THREE.Group(),p:new THREE.Vector3(),v:new THREE.Vector3()};
@@ -123,8 +123,8 @@ scene.add(ball.m);
 // boost pads
 const pads=[];
 function addPad(x,z,big){const m=new THREE.Mesh(new THREE.CylinderGeometry(big?2.2:1.2,big?2.2:1.2,big?1.2:0.4,16),new THREE.MeshBasicMaterial({color:0xffcc22}));m.position.set(x,big?0.6:0.2,z);scene.add(m);pads.push({m,x,z,big,t:0});}
-[[-34,-54],[34,-54],[-34,54],[34,54]].forEach(a=>addPad(a[0],a[1],true));
-[[0,-36],[0,36],[-22,0],[22,0],[0,0],[0,-18]].forEach(a=>addPad(a[0],a[1],false));
+[[-46,-74],[46,-74],[-46,74],[46,74]].forEach(a=>addPad(a[0],a[1],true));
+[[0,-50],[0,50],[-32,0],[32,0],[0,-26],[0,26]].forEach(a=>addPad(a[0],a[1],false));
 // ---------- cars
 const cars=[];
 const MODELS=[{w:2,h:0.7,l:3.6,wing:1},{w:2.2,h:0.5,l:4,wing:0,stripe:0xffffff},{w:2.2,h:0.95,l:3.4,wing:1},{w:1.8,h:0.55,l:4.2,wing:1,stripe:0xffffff},{w:2.3,h:1.1,l:3.2,wing:0,stripe:0xffd024},{w:2.4,h:0.8,l:3.8,wing:1,stripe:0x111111}];
@@ -147,42 +147,58 @@ function carQ(c){
   if(c.wall){const up=c.wallUp,forward=c.wallForward.clone().projectOnPlane(up).normalize();wallRight.crossVectors(up,forward).normalize();wallMat.makeBasis(wallRight,up,forward);return quat.setFromRotationMatrix(wallMat);}
   eul.set(c.pitch,c.yaw,c.roll,'YXZ');return quat.setFromEuler(eul);
 }
-function attachWall(c,kind){
+function attachWall(c,kind,fromUp){
   c.wall=kind;c.ground=false;
   if(kind==='x+'||kind==='x-'){c.wallUp.set(kind==='x+'?-1:1,0,0);c.p.x=kind==='x+'?W-1.25:-W+1.25;}
   else if(kind==='z+'||kind==='z-'){c.wallUp.set(0,0,kind==='z+'?-1:1);c.p.z=kind==='z+'?L-1.25:-L+1.25;}
   else {c.wall='roof';c.wallUp.set(0,-1,0);c.p.y=H-1.15;}
-  const vel=c.v.clone().projectOnPlane(c.wallUp);
-  if(vel.length()<7){vel.set(Math.sin(c.yaw),0,Math.cos(c.yaw)).projectOnPlane(c.wallUp);if(vel.length()<0.1)vel.set(0,0,1);}
-  c.wallForward.copy(vel.normalize());c.wallJump=false;
+  const sp=Math.max(14,c.v.length());
+  let fwd;
+  if(fromUp){fwd=fromUp.clone();}
+  else{
+    // la velocidad que iba contra la pared se convierte en subida
+    const into=Math.max(0,-c.v.dot(c.wallUp));
+    const lat=c.v.clone().projectOnPlane(c.wallUp);
+    fwd=lat.clone();fwd.y+=into*1.0+lat.length()*0.35+4;
+  }
+  fwd.projectOnPlane(c.wallUp);if(fwd.lengthSq()<0.01)fwd.set(0,1,0).projectOnPlane(c.wallUp);
+  fwd.normalize();
+  c.wallForward.copy(fwd);c.v.copy(fwd).multiplyScalar(sp);c.wallJump=false;c.wallT=0;
+}
+function leaveWall(c,pos){
+  const f=c.wallForward;if(Math.abs(f.x)+Math.abs(f.z)>0.05)c.yaw=Math.atan2(f.x,f.z);
+  c.wall=null;c.pitch=0;c.roll=0;
+  if(pos==='ground'){c.ground=true;c.p.y=0.7;c.v.y=0;c.jumps=1;}else{c.ground=false;c.jumps=1;c.jt=0;}
 }
 function stepWallCar(c,dt){
   const i=c.in,jp=i.jump&&!c.jprev;c.jprev=i.jump;
-  if(jp){c.v.addScaledVector(c.wallUp,11);c.wall=null;c.ground=false;c.jumps=0;c.pitch=0;c.roll=0;return;}
+  if(jp){c.v.addScaledVector(c.wallUp,13);leaveWall(c,'air');return;}
+  c.wallT=(c.wallT||0)+dt;
   const turn=-i.x*2.2*dt,rot=new THREE.Quaternion().setFromAxisAngle(c.wallUp,turn);c.wallForward.applyQuaternion(rot).projectOnPlane(c.wallUp).normalize();
   const accel=i.boost&&c.boost>0;let speed=c.v.dot(c.wallForward);
   speed+=i.y*(accel?42:24)*dt;if(accel){c.boost=Math.max(0,c.boost-33*dt);}
   if(Math.abs(i.y)<0.05)speed*=Math.exp(-0.45*dt);
-  speed=Math.max(-18,Math.min(accel?46:30,speed));
-  const grav=new THREE.Vector3(0,-G,0).projectOnPlane(c.wallUp);
+  speed=Math.max(-18,Math.min(accel?46:32,speed));if(c.wallT<0.6&&speed<14)speed=14;
+  const grav=new THREE.Vector3(0,-G*0.6,0).projectOnPlane(c.wallUp);
   c.v.copy(c.wallForward).multiplyScalar(speed).addScaledVector(grav,dt);
   c.p.addScaledVector(c.v,dt);
   if(c.wall==='x+'||c.wall==='x-'){
     c.p.x=c.wall==='x+'?W-1.25:-W+1.25;
-    if(c.p.y<0.75){c.p.y=0.75;c.wall=null;c.ground=true;c.v.y=0;}
-    if(c.p.y>H-1.25){attachWall(c,'roof');}
+    if(c.p.y<0.75){leaveWall(c,'ground');}
+    else if(c.p.y>H-1.25){attachWall(c,'roof',c.wallUp.clone());}
     c.p.z=Math.max(-L+1.5,Math.min(L-1.5,c.p.z));
   }else if(c.wall==='z+'||c.wall==='z-'){
     c.p.z=c.wall==='z+'?L-1.25:-L+1.25;
-    if(Math.abs(c.p.x)<GW+1){const zp=c.wall==='z+';c.wall=null;c.ground=true;c.p.z=zp?L-1.5:-L+1.5;}
+    if(Math.abs(c.p.x)<GW+1){const zp=c.wall==='z+';leaveWall(c,'ground');c.p.z=zp?L-1.5:-L+1.5;}
     c.p.x=Math.max(-W+1.5,Math.min(W-1.5,c.p.x));
-    if(c.p.y<0.75){c.p.y=0.75;c.wall=null;c.ground=true;c.v.y=0;}
+    if(c.p.y<0.75){leaveWall(c,'ground');}
+    else if(c.p.y>H-1.25){attachWall(c,'roof',c.wallUp.clone());}
   }else{
     c.p.y=H-1.15;
     c.p.x=Math.max(-W+1.5,Math.min(W-1.5,c.p.x));c.p.z=Math.max(-L+1.5,Math.min(L-1.5,c.p.z));
-    if(c.v.length()<2&& !accel){c.wall=null;c.ground=false;c.v.y=-2;}
+    if(c.v.length()<2&& !accel){leaveWall(c,'air');c.v.y=-2;}
   }
-  if(!c.wall){c.jumps=0;c.jt=0;c.wallForward.set(0,0,1);}else if(c.v.length()<2&&!accel&&c.wall!=='roof'){c.wall=null;c.ground=false;c.v.y=-4;}
+  if(!c.wall){c.jumps=0;c.jt=0;c.wallForward.set(0,0,1);}else if(c.v.length()<2.5&&!accel&&c.wall!=='roof'&&c.wallT>0.4){leaveWall(c,'air');c.v.y=-4;}
   c.g.position.copy(c.p);c.g.quaternion.copy(carQ(c));c.fl.visible=accel;if(accel)trail(c);
 }
 
@@ -194,9 +210,9 @@ let goalKmh=0;
 let replayBuffer=[],replayFrames=[],replayClock=0,replayPos=0,goalAfterReplay=[];
 const tv=new THREE.Vector3(),tv2=new THREE.Vector3(),tv3=new THREE.Vector3();
 function spawnPos(c,i,n){
-  const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-8,8]:[-10,0,10];
-  c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?42:i===1?36:40));
-  if(n===3)c.p.z=s*(i===1?44:36);
+  const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-10,10]:[-14,0,14];
+  c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?58:i===1?52:56));
+  if(n===3)c.p.z=s*(i===1?64:50);
   c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.wallUp.set(0,1,0);c.ground=true;c.jumps=0;c.flip=0;c.boost=33;c.dead=0;c.fly=0;c.g.visible=true;
 }
 function newMatch(){
@@ -372,13 +388,13 @@ function stepCar(c,dt){
   if(c.ground)c.p.addScaledVector(c.v,dt);
   // Attach to vertical walls at speed; jump detaches, roof connects from the wall.
   const inGoalX=Math.abs(c.p.x)<GW-1.2;
-  if(c.ground&&c.v.length()>14){
-    if(c.p.x>W-1.7&&c.v.x>5)attachWall(c,'x+');
-    else if(c.p.x<-W+1.7&&c.v.x<-5)attachWall(c,'x-');
-    else if(c.p.z>L-1.7&&c.v.z>5&&!inGoalX)attachWall(c,'z+');
-    else if(c.p.z<-L+1.7&&c.v.z<-5&&!inGoalX)attachWall(c,'z-');
+  if(c.human&&!c.wall&&c.dead<=0&&c.v.length()>9&&state!=='goal'){
+    if(c.p.x>W-2&&c.v.x>3)attachWall(c,'x+');
+    else if(c.p.x<-W+2&&c.v.x<-3)attachWall(c,'x-');
+    else if(c.p.z>L-2&&c.v.z>3&&!inGoalX)attachWall(c,'z+');
+    else if(c.p.z<-L+2&&c.v.z<-3&&!inGoalX)attachWall(c,'z-');
   }
-  if(!c.wall&&c.p.y>H-1.35&&c.v.length()>10)attachWall(c,'roof');
+  if(c.human&&!c.wall&&c.p.y>H-1.35&&c.v.length()>10&&!c.ground)attachWall(c,'roof');
   const zl=inGoalX?L+GD-1.5:L-1.5;
   if(c.p.z>zl){c.p.z=zl;if(c.v.z>0)c.v.z*=-0.2;}if(c.p.z<-zl){c.p.z=-zl;if(c.v.z<0)c.v.z*=-0.2;}
   if(Math.abs(c.p.z)>L-1.5&&inGoalX==false){}
