@@ -1019,9 +1019,10 @@ function carBall(c){
       if(!c.human){const ownSide=c.team===0?-1:1;if(df.z*ownSide>0){df.z=-df.z;df.normalize();}}
       const sp=c.v.length();
       const pw=Math.min(1,sp/46),pq=pw*pw;
-      ball.v.addScaledVector(df,-(1.05+0.5*pw)*vn);
-      ball.v.addScaledVector(df,sp*(0.05+0.4*pq));
-      ball.v.y+=sp*(0.015+0.2*pq);
+      // Impactos con un poco más de transferencia de velocidad y elevación.
+      ball.v.addScaledVector(df,-(1.12+0.56*pw)*vn);
+      ball.v.addScaledVector(df,sp*(0.06+0.45*pq));
+      ball.v.y+=sp*(0.018+0.23*pq);
       // El flick sólo impulsa la pelota si hay contacto real durante el flip.
       if(c.mustyUntil>performance.now()&&c.flip>0){
         ball.v.x+=Math.sin(c.yaw)*14;ball.v.z+=Math.cos(c.yaw)*14;ball.v.y+=9;
@@ -1063,16 +1064,17 @@ function carBall(c){
         // no solamente alejar la pelota de la pared.
         const aimX=clampN(-ball.p.x*0.32,-GW*0.55,GW*0.55);
         const goalAim=new THREE.Vector3(aimX-ball.p.x,Math.max(BR+1,GH*0.34)-ball.p.y,ownDir*(L+GD*0.45)-ball.p.z).normalize();
-        const shotSpeed=clampN(40+closing*0.58,46,70);
+        const shotSpeed=clampN(44+closing*0.64,50,80);
         ball.v.copy(goalAim).multiplyScalar(shotSpeed);
         const now=performance.now();ball.pinchAt=now;ball.pinchCar=c;ball.pinchType=pinchName;
         if(now-(c.pinchT||0)>700){award(c,pinchName,35,'#63eaff');c.pinchT=now;if(c.human)sfxThud(0.85);}
       }
-      const bs=ball.v.length();if(bs>78)ball.v.multiplyScalar(78/bs);
+      const bs=ball.v.length();if(bs>88)ball.v.multiplyScalar(88/bs);
       {const nowT=performance.now(),own=c.team===0?-1:1;
         if(lastTouch&&lastTouch!==c&&nowT-lastTouchT<6000)prevTouch={car:lastTouch,t:lastTouchT};else if(lastTouch===c){}else prevTouch=null;
         if(ball.p.z*own>L-38&&ball.v.z*own<-12&&Math.abs(ball.p.x)<GW+6){award(c,'¡ATAJADA!',50,'#6aff9a');c.stats.sv++;}
         if(c.flip>0){ball.v.addScaledVector(df,7);award(c,'FLIP HIT',10);}
+        const postHitSpeed=ball.v.length();if(postHitSpeed>88)ball.v.multiplyScalar(88/postHitSpeed);
         if(!c.ground&&ball.p.y>GH*0.55&&!c.wall)award(c,'GOLPE AÉREO',20);
         // Reconoce una devolución aérea luego de un rebote en el tablero.
         if(!c.ground&&ball.lastBackboard&&nowT-ball.lastBackboard<2200&&ball.backboardSide===own&&ball.p.y>GH*0.65&&ball.v.z*own<-20){award(c,'PSYCHO SHOT',45,'#ff78d5');ball.lastBackboard=0;}
@@ -1098,7 +1100,7 @@ function stepBall(dt){
   }else if(az>L-BR&&!mouth){ball.p.z=sz*(L-BR);if(Math.sign(ball.v.z)===sz){if(ball.p.y>GH-BR&&Math.abs(ball.p.x)<GW+5){ball.lastBackboard=performance.now();ball.backboardSide=sz;}ball.v.z*=-e;}}
   if(ball.p.x>W-BR){ball.p.x=W-BR;if(ball.v.x>0)ball.v.x*=-e;}
   if(ball.p.x<-W+BR){ball.p.x=-W+BR;if(ball.v.x<0)ball.v.x*=-e;}
-  if(ball.v.length()>24)ballTrail();
+  if(ball.v.length()>30)ballTrail();
   {const dvx=ball.v.x-(ball.pv?ball.pv.x:0),dvy=ball.v.y-(ball.pv?ball.pv.y:0),dvz=ball.v.z-(ball.pv?ball.pv.z:0);const dv=Math.hypot(dvx,dvy,dvz);if(ball.pv&&dv>7&&(Math.abs(ball.p.x)>W-BR-0.5||Math.abs(ball.p.z)>L-BR-0.5||ball.p.y<BR+0.3||ball.p.y>H-BR-0.5))sfxThud(Math.min(1,dv/30));if(!ball.pv)ball.pv={x:0,y:0,z:0};ball.pv.x=ball.v.x;ball.pv.y=ball.v.y;ball.pv.z=ball.v.z;}
   ball.m.position.copy(ball.p);
   ballShadow.position.set(ball.p.x,0.065,ball.p.z);ballShadow.scale.set(2.7+ball.p.y*0.055,2.7+ball.p.y*0.055,1);ballShadow.material.opacity=Math.max(0.045,0.48-ball.p.y*0.012);
@@ -1130,7 +1132,14 @@ function pm(c){return pMat[c]||(pMat[c]=new THREE.MeshBasicMaterial({color:c,sid
 function boom(p,col=0xffaa33,n=30){for(let k=0;k<n;k++){if(parts.length>450)return;const m=new THREE.Mesh(pGeo,pm(k%3?col:0xffffff));m.position.copy(p);m.scale.setScalar(0.6+Math.random()*1.6);scene.add(m);parts.push({m,v:new THREE.Vector3((Math.random()-0.5)*34,Math.random()*28,(Math.random()-0.5)*34),t:1.5});}}
 function trail(c){if(parts.length>420||Math.random()<0.35)return;const m=new THREE.Mesh(pGeo,pm(Math.random()<0.5?0xff9a2e:0xffe27a));m.scale.setScalar(0.5+Math.random()*0.6);m.position.set(0,-0.05,-2.5).applyQuaternion(c.g.quaternion).add(c.p);scene.add(m);parts.push({m,v:c.v.clone().multiplyScalar(0.25).add(new THREE.Vector3((Math.random()-0.5)*2,(Math.random()-0.5)*2,(Math.random()-0.5)*2)),t:0.4,g:0});}
 function supersonicTrail(c){if(parts.length>420)return;const m=new THREE.Mesh(pGeo,pm(c.team===0?0x55dfff:0xff7c3b));m.scale.set(0.8,0.45,1.3);m.position.set(0,0.05,-2.45).applyQuaternion(c.g.quaternion).add(c.p);scene.add(m);parts.push({m,v:c.v.clone().multiplyScalar(-0.12),t:0.24,g:0});}
-function ballTrail(){if(parts.length>420||Math.random()<0.5)return;const m=new THREE.Mesh(pGeo,pm(0xdfe9ff));m.scale.setScalar(0.5);m.position.copy(ball.p);scene.add(m);parts.push({m,v:new THREE.Vector3(0,0,0),t:0.35,g:0});}
+function ballTrail(){
+  const speed=ball.v.length();if(parts.length>420||Math.random()>Math.min(0.78,speed/115))return;
+  const dir=ball.v.clone().normalize(),length=Math.min(15,speed*0.19);
+  const m=new THREE.Mesh(pGeo,pm(speed>65?0x8feeff:0xe5f2ff));
+  m.scale.set(0.42,0.42,length);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);
+  m.position.copy(ball.p).addScaledVector(dir,-length*0.28);scene.add(m);
+  parts.push({m,v:ball.v.clone().multiplyScalar(-0.06),t:0.17,g:0});
+}
 function confettiBurst(team){const cols=[0xffffff,team?0xff8a1e:0x1e6bff,0xffd024,team?0xffd08a:0x8ab6ff];for(let k=0;k<120;k++){if(parts.length>520)return;const m=new THREE.Mesh(cGeo,pm(cols[k%4]));m.position.set((Math.random()-0.5)*60,22+Math.random()*12,(Math.random()-0.5)*90);scene.add(m);parts.push({m,v:new THREE.Vector3((Math.random()-0.5)*5,-2-Math.random()*3,(Math.random()-0.5)*5),t:4,g:1.5,spin:7});}}
 function stepParts(dt){for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.t-=dt;q.v.y-=(q.g!==undefined?q.g:25)*dt;q.m.position.addScaledVector(q.v,dt);q.m.rotation.x+=dt*(q.spin||5);q.m.rotation.z+=dt*(q.spin||2);if(q.t<=0||q.m.position.y<0){scene.remove(q.m);parts.splice(i,1);}}}
 // ---------- vibración del mando
