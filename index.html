@@ -133,7 +133,8 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 .garage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 #menu .garage-car{min-height:66px;display:flex;flex-direction:row;justify-content:flex-start;font-size:14px;letter-spacing:.5px}
 .car-icon{display:grid;place-items:center;width:40px;height:30px;border-radius:7px;background:linear-gradient(135deg,#1b8ed0,#123762);color:#bceeff;font-size:23px;filter:drop-shadow(0 2px 5px #0009)}
-.garage-colors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+
+.boost-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:38vh;overflow-y:auto}.boost-choice{min-height:58px!important;display:grid;grid-template-columns:23px 1fr;grid-template-rows:1fr 1fr;align-items:center;text-align:left;gap:0 8px}.boost-choice i{grid-row:1/3;width:19px;height:19px;border-radius:50%;background:var(--boost-color);box-shadow:0 0 12px var(--boost-color)}.boost-choice .unlock-note{grid-column:2}.garage-grid{max-height:40vh;overflow-y:auto}\n.garage-colors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 #menu .color-choice{min-height:64px;padding:8px 5px;background:linear-gradient(135deg,var(--swatch),#081221);border:1px solid var(--swatch);border-bottom:4px solid var(--swatch);color:#fff;text-shadow:0 1px 3px #000;font-size:10px;letter-spacing:.5px}
 #menu .color-choice.on{outline:2px solid #e8f8ff;outline-offset:1px;box-shadow:0 0 13px var(--swatch)}
 /* Pestañas de Opciones */
@@ -164,20 +165,9 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 <div class="panel hid" id="pt"><div class="lbl">Elegí una práctica. Tocá REINICIAR para repetirla.</div><button class="big sm" data-train="free">LIBRE</button><button class="big sm" data-train="psycho">PSYCHO SHOT</button><button class="big sm" data-train="pinch">WALL PINCH</button><button class="big sm" data-train="kuxir">KUXIR PINCH</button><button class="big sm" data-train="groundpinch">GROUND PINCH</button><button class="big sm" data-train="cornerpinch">CORNER PINCH</button><button class="big sm" data-train="backboardpinch">BACKBOARD PINCH</button><button class="big sm" data-train="ceilingpinch">CEILING PINCH</button><button class="big sm" data-train="musty">MUSTY FLICK</button><button class="big sm" data-train="aerial">AÉREO AL ARCO</button><button class="big sm" data-train="wave">WAVE DASH</button><button class="big sm back">&lt; ATRÁS</button></div>
 <div class="panel hid" id="pg">
 <div class="lbl hid" id="garagePauseNote">Los cambios del garaje se aplican en la próxima partida.</div>
-<div class="tabbar" id="garageTabs"><button class="tab active" data-gtab="cars">AUTOS</button><button class="tab" data-gtab="colors">COLORES</button></div>
-<section class="tabpage" id="garageCars"><div class="lbl">Elegí tu auto</div><div class="garage-grid" id="gmd">
-<button class="opt garage-car on" data-v="0"><span class="car-icon">▰</span><span>Rayo</span></button>
-<button class="opt garage-car" data-v="1"><span class="car-icon">◈</span><span>Bólido</span></button>
-<button class="opt garage-car" data-v="2"><span class="car-icon">▰</span><span>Tanque</span></button>
-<button class="opt garage-car" data-v="3"><span class="car-icon">◆</span><span>Cometa</span></button>
-<button class="opt garage-car" data-v="4"><span class="car-icon">▱</span><span>Furgo</span></button>
-<button class="opt garage-car" data-v="5"><span class="car-icon">◢</span><span>Gladiador</span></button>
-<button class="opt garage-car" data-v="6"><span class="car-icon">◉</span><span>Chispa</span></button>
-<button class="opt garage-car" data-v="7"><span class="car-icon">➤</span><span>Rally X</span></button>
-<button class="opt garage-car" data-v="8"><span class="car-icon">▱</span><span>Interceptor</span></button>
-<button class="opt garage-car" data-v="9"><span class="car-icon">◆</span><span>Fénix GT</span></button>
-</div></section>
-<section class="tabpage hid" id="garageColors"><div class="lbl">Elegí el color del auto</div><div class="garage-colors" id="gc"></div></section><button class="big sm back">&lt; ATRÁS</button></div>
+<div class="tabbar" id="garageTabs"><button class="tab active" data-gtab="cars">AUTOS</button><button class="tab" data-gtab="colors">COLORES</button><button class="tab" data-gtab="boosts">TURBO</button></div>
+<section class="tabpage" id="garageCars"><div class="lbl">Elegí tu auto</div><div class="garage-grid" id="gmd"></div></section>
+<section class="tabpage hid" id="garageColors"><div class="lbl">Elegí el color del auto</div><div class="garage-colors" id="gc"></div></section><section class="tabpage hid" id="garageBoosts"><div class="lbl">Elegí la estela que deja tu auto al acelerar.</div><div class="boost-choices" id="boostChoices"></div></section><button class="big sm back">&lt; ATRÁS</button></div>
 <div class="panel hid" id="po">
 <div class="tabbar option-tabbar" id="optionTabs"><button class="tab active" data-otab="video">VIDEO</button><button class="tab" data-otab="audio">AUDIO</button><button class="tab" data-otab="fps">FPS</button><button class="tab" data-otab="match">PARTIDA</button></div>
 <section class="tabpage" id="optionVideo"><div class="lbl">Calidad gráfica · shaders y efectos</div><div class="row"><button class="opt" data-gfx="off">Sin shader</button><button class="opt on" data-gfx="lite">Liviano</button><button class="opt" data-gfx="real">Realista</button></div><div class="lbl">Sombras</div><div class="row"><button class="opt" data-shadow="none">No</button><button class="opt on" data-shadow="simple">Simples</button><button class="opt" data-shadow="dynamic">Dinámicas</button></div><div class="lbl">Efectos visuales</div><div class="row"><button class="opt on" data-fx="on">Activados</button><button class="opt" data-fx="off">Desactivados</button></div><div class="lbl">Las sombras dinámicas pueden bajar los FPS.</div></section>
