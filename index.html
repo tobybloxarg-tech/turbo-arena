@@ -9,10 +9,21 @@
 html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden;touch-action:none}
 #gl{display:block;position:fixed;inset:0;width:100%;height:100%}
 #hud{position:fixed;inset:0;pointer-events:none}
-#score{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:0;font-weight:900;font-size:28px}
-#score div{padding:4px 16px;min-width:56px;text-align:center}
-#sb{background:#1e6bff}#so{background:#ff8a1e}#tm{background:#000a;font-size:22px;min-width:84px}
-#msg{position:absolute;top:24%;width:100%;text-align:center;font-size:min(30px,5.5vw);line-height:1.15;white-space:pre-line;font-weight:900;text-shadow:0 3px 10px #000;padding:0 8px}
+#score{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:3px;font-weight:1000;font-size:30px;filter:drop-shadow(0 5px 14px #0009)}
+#score div{position:relative;padding:5px 17px;min-width:62px;text-align:center;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%)}
+#sb{background:linear-gradient(145deg,#278cff,#104dbb);border-bottom:3px solid #92dcff}#so{background:linear-gradient(145deg,#ffad43,#d55514);border-bottom:3px solid #ffe0aa}#sb::after,#so::after{position:absolute;top:100%;left:0;right:0;font-size:8px;letter-spacing:2px;line-height:13px;color:#fff;text-shadow:0 2px 5px #000}#sb::after{content:"AZUL"}#so::after{content:"NARANJA"}#tm{background:linear-gradient(#101a2aee,#050912ee);font-size:21px;min-width:88px;border-top:1px solid #ffffff33;border-bottom:3px solid #8adfff}
+.score-pop{animation:score-pop .45s cubic-bezier(.2,1.5,.4,1)}@keyframes score-pop{50%{transform:scale(1.55);filter:brightness(2)}}
+#msg{position:absolute;top:24%;width:100%;text-align:center;font-size:min(30px,5.5vw);line-height:1.15;white-space:pre-line;font-weight:1000;text-shadow:0 3px 10px #000;padding:0 8px;pointer-events:none}
+#msg.countdown{top:36%;font-size:min(78px,18vw);font-style:italic;letter-spacing:3px;color:#fff!important;-webkit-text-stroke:1px #b8f1ff;text-shadow:0 0 20px #29bfff,0 6px 22px #000;animation:count-in .34s cubic-bezier(.15,1.5,.45,1) both}
+@keyframes count-in{from{opacity:0;transform:scale(1.8) translateY(-12px)}to{opacity:1;transform:scale(1) translateY(0)}}
+#matchFX{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0}
+#matchFX.blue{background:radial-gradient(ellipse at center,transparent 25%,#258bff75 100%);animation:arena-flash .8s ease-out}
+#matchFX.orange{background:radial-gradient(ellipse at center,transparent 25%,#ff812c77 100%);animation:arena-flash .8s ease-out}
+@keyframes arena-flash{0%{opacity:.9}100%{opacity:0}}
+#camBadge{position:absolute;left:50%;top:58px;transform:translateX(-50%);padding:5px 10px;border:1px solid #ffffff40;background:#07121bcc;color:#c6eaff;font-size:9px;font-weight:900;letter-spacing:1.2px;box-shadow:0 3px 10px #0006;transition:all .2s}
+#camBadge.ball{border-color:#43cbff;color:#9beaff}
+#boostToast{position:absolute;right:14px;top:48%;transform:translateY(-50%);min-width:95px;padding:7px 10px;text-align:center;font-size:12px;font-weight:1000;letter-spacing:1px;color:#fff;background:linear-gradient(90deg,#ce6116dd,#ffae32dd);border:1px solid #ffe0a477;box-shadow:0 0 18px #ff972e77;opacity:0;pointer-events:none}
+#boostToast.show{animation:toast-pop 1.15s ease-out both}@keyframes toast-pop{0%{opacity:0;transform:translate(18px,-50%) scale(.8)}15%,65%{opacity:1;transform:translate(0,-50%) scale(1)}100%{opacity:0;transform:translate(-8px,-50%) scale(.96)}}
 #msg.goal-celebration{top:19%;font-size:min(38px,8vw);letter-spacing:1px;text-shadow:0 0 12px currentColor,0 4px 16px #000;animation:goal-pop .55s cubic-bezier(.2,1.5,.4,1) both}
 @keyframes goal-pop{from{opacity:0;transform:scale(.55) translateY(16px)}to{opacity:1;transform:scale(1) translateY(0)}}
 #boost{position:absolute;right:14px;top:60px;width:90px;height:90px}
@@ -40,8 +51,11 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 #colorGrade.active{opacity:1}
 #trinfo{position:fixed;top:52px;left:50%;transform:translateX(-50%);max-width:92vw;text-align:center;padding:6px 10px;border-radius:8px;background:#0009;font-size:13px;font-weight:800;white-space:pre-line;pointer-events:none}
 
-#bc2{position:absolute;right:14px;top:56px;width:80px;height:80px}
-#spd{top:140px!important}
+#bc2{position:absolute;right:14px;top:56px;width:80px;height:80px;filter:drop-shadow(0 0 9px #ff962c66)}
+#boostLabel{position:absolute;right:14px;top:133px;width:80px;text-align:center;font-size:9px;font-weight:1000;letter-spacing:2px;color:#ffd9a2;text-shadow:0 2px 5px #000}
+#spd{top:151px!important;text-shadow:0 2px 8px #000}
+#spd.supersonic{color:#8af3ff;text-shadow:0 0 12px #23d7ff;animation:speed-pulse .4s infinite alternate}@keyframes speed-pulse{to{transform:scale(1.08)}}
+#tm.urgent{color:#ff7373;animation:timer-pulse .55s infinite alternate}@keyframes timer-pulse{to{filter:brightness(1.8);transform:scale(1.08)}}
 #pz{position:fixed;left:10px;top:8px;width:46px;height:46px;border-radius:10px;border:2px solid #fff8;background:#0006;color:#fff;font-size:20px;pointer-events:auto;z-index:3}
 #menu{background:linear-gradient(90deg,#050914ee 0%,#050914aa 38%,#0000 70%);align-items:flex-start;justify-content:center;padding:14px 24px;text-align:left}
 #logo{font-size:30px;font-weight:900;letter-spacing:3px}#logo span{color:#ff8a1e}
@@ -165,14 +179,14 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 <p style="margin-top:12px;font-size:12px;color:#9fb0e8">Teclado: WASD · Espacio salta (2 veces = salto extra/flip) · Shift turbo · Ctrl derrape · Q/E air roll · Musty: segundo salto hacia atrás con la pelota arriba · Arrastrá el lado derecho para mover cámara · C recentra/cambia cámara<br>Mando PS4/PS5: R2 acelera · L2 frena · X salto (2 veces = doble salto/flip reset) · O turbo · Cuadrado derrape · Triángulo cámara · L1/R1 air roll · Musty: segundo salto hacia atrás con la pelota arriba · Arrastrá la derecha para mover cámara · CAM recentra/cambia · Options pausa</p>
 </div>
 <div id="rs" class="hid"><div><div id="rt"></div><div id="rsub"></div></div><div class="rsb"><button class="big pri" id="rag">BUSCAR PARTIDA</button><button class="big" id="rmn">SALIR AL MENÚ</button></div></div>
-<div id="colorGrade"></div><div id="perf" class="hid">60 FPS · 16.7 ms</div>
+<div id="colorGrade"></div><div id="matchFX"></div><div id="perf" class="hid">60 FPS · 16.7 ms</div>
 <div id="hud" class="hid">
 <div id="score"><div id="sb">0</div><div id="tm">3:00</div><div id="so">0</div></div>
-<div id="dif"></div>
+<div id="dif"></div><div id="camBadge" class="ball">CÁMARA · PELOTA</div><div id="boostToast"></div>
 <div id="trinfo" class="hid"></div><button id="trreset" class="hid">REINICIAR</button>
 <div id="msg"></div>
 <div id="trk"></div>
-<canvas id="bc2" width="90" height="90"></canvas>
+<canvas id="bc2" width="90" height="90"></canvas><div id="boostLabel">TURBO</div>
 <div id="spd">0 km/h</div>
 </div>
 <button id="pz" class="hid">II</button>
