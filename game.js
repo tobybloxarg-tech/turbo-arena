@@ -310,12 +310,14 @@ function applyGraphics(){
 function updatePerfVisibility(){const e=$('perf');if(e)e.classList.toggle('hid',!showPerf);}
 // Textura de cancha intercambiable: césped, arena o madera, con marcas de juego.
 function drawFieldTexture(mapId){
-  if(!fieldCanvas)return;const g=fieldCanvas.getContext('2d'),pal=mapId==='beach'?['#d7bd78','#dfc887']:mapId==='house'?['#79513a','#865c43']:mapId==='table'?['#9a6036','#ad7041']:['#14633a','#167040'];
+  if(!fieldCanvas)return;const g=fieldCanvas.getContext('2d'),pal=mapId==='beach'?['#f5e9cd','#dceaf0']:mapId==='house'?['#e3e8ea','#d5dedf']:mapId==='table'?['#d8e5e9','#c9dae0']:['#e7f3fa','#d6e8f5'];
   g.fillStyle=pal[0];g.fillRect(0,0,512,700);
   for(let i=0;i<20;i++){g.fillStyle=pal[i%2];g.fillRect(0,i*35,512,35);}
-  if(mapId==='beach'){g.fillStyle='rgba(255,240,185,.13)';for(let i=0;i<85;i++){const x=(i*83)%512,y=(i*137)%700;g.fillRect(x,y,1.3,1.3);}}
-  if(mapId==='house'||mapId==='table'){g.strokeStyle=mapId==='table'?'rgba(74,35,18,.24)':'rgba(49,29,20,.22)';g.lineWidth=2;for(let y=10;y<700;y+=46){g.beginPath();g.moveTo(0,y);g.lineTo(512,y);g.stroke();}for(let x=80;x<512;x+=150){g.beginPath();g.moveTo(x,0);g.lineTo(x,700);g.stroke();}}
-  const line=mapId==='beach'?'rgba(255,255,255,.82)':'rgba(255,255,255,.78)';g.strokeStyle=line;g.lineWidth=5;g.strokeRect(6,6,500,688);g.beginPath();g.moveTo(6,350);g.lineTo(506,350);g.stroke();g.beginPath();g.arc(256,350,70,0,7);g.stroke();g.strokeRect(150,6,212,70);g.strokeRect(150,624,212,70);g.strokeRect(190,6,132,34);g.strokeRect(190,660,132,34);g.beginPath();g.arc(256,76,42,0,Math.PI);g.stroke();g.beginPath();g.arc(256,624,42,Math.PI,2*Math.PI);g.stroke();g.fillStyle=line;for(const [x,y] of [[256,105],[256,595],[256,350]]){g.beginPath();g.arc(x,y,4,0,Math.PI*2);g.fill();}
+  g.fillStyle='rgba(255,255,255,.34)';for(let i=0;i<190;i++){const x=(i*173+41)%512,y=(i*293+19)%700,r=0.7+(i%4)*0.45;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}
+  g.strokeStyle='rgba(255,255,255,.24)';g.lineWidth=1;for(let i=0;i<22;i++){const x=(i*139+24)%512,y=(i*227+17)%700,r=2+(i%3);g.beginPath();g.moveTo(x-r,y);g.lineTo(x+r,y);g.moveTo(x,y-r);g.lineTo(x,y+r);g.stroke();}
+  if(mapId==='beach'){g.fillStyle='rgba(207,243,255,.24)';for(let i=0;i<85;i++){const x=(i*83)%512,y=(i*137)%700;g.fillRect(x,y,1.3,1.3);}}
+  if(mapId==='house'||mapId==='table'){g.strokeStyle=mapId==='table'?'rgba(62,91,111,.18)':'rgba(49,69,82,.16)';g.lineWidth=2;for(let y=10;y<700;y+=46){g.beginPath();g.moveTo(0,y);g.lineTo(512,y);g.stroke();}for(let x=80;x<512;x+=150){g.beginPath();g.moveTo(x,0);g.lineTo(x,700);g.stroke();}}
+  const line='rgba(41,87,118,.8)';g.strokeStyle=line;g.lineWidth=5;g.strokeRect(6,6,500,688);g.beginPath();g.moveTo(6,350);g.lineTo(506,350);g.stroke();g.beginPath();g.arc(256,350,70,0,7);g.stroke();g.strokeRect(150,6,212,70);g.strokeRect(150,624,212,70);g.strokeRect(190,6,132,34);g.strokeRect(190,660,132,34);g.beginPath();g.arc(256,76,42,0,Math.PI);g.stroke();g.beginPath();g.arc(256,624,42,Math.PI,2*Math.PI);g.stroke();g.fillStyle=line;for(const [x,y] of [[256,105],[256,595],[256,350]]){g.beginPath();g.arc(x,y,4,0,Math.PI*2);g.fill();}
   fieldTexture.needsUpdate=true;
 }
 (function(){
@@ -455,11 +457,35 @@ stadiumGroup=new THREE.Group();
   scene.fog=new THREE.Fog(0x0a1230,160,420);camera.far=800;camera.updateProjectionMatrix();
 })();
 scene.add(stadiumGroup);
+// Evento navideño de beta: decoración de cancha fuera de las líneas y nieve cosmética.
+const holidayGroup=new THREE.Group();scene.add(holidayGroup);
+const snowCount=280,snowPositions=new Float32Array(snowCount*3),snowDrifts=new Float32Array(snowCount);
+for(let i=0;i<snowCount;i++){snowPositions[i*3]=(Math.random()-.5)*190;snowPositions[i*3+1]=Math.random()*52+1;snowPositions[i*3+2]=(Math.random()-.5)*270;snowDrifts[i]=0.7+Math.random()*1.5;}
+const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPositions,3));
+const snowMat=new THREE.PointsMaterial({color:0xf1fbff,size:0.42,transparent:true,opacity:.82,depthWrite:false,sizeAttenuation:true});
+const snowFall=new THREE.Points(snowGeo,snowMat);snowFall.frustumCulled=false;scene.add(snowFall);
+function updateHolidaySnow(dt){const a=snowGeo.attributes.position.array;for(let i=0;i<snowCount;i++){const k=i*3;a[k+1]-=snowDrifts[i]*dt*3.2;a[k]+=Math.sin(performance.now()*.0007+i)*dt*.65;if(a[k+1]<0){a[k+1]=44+Math.random()*10;a[k]=(Math.random()-.5)*190;a[k+2]=(Math.random()-.5)*270;}}snowGeo.attributes.position.needsUpdate=true;}
+function makeHolidayDecor(){
+ const green=new THREE.MeshStandardMaterial({color:0x17623c,roughness:.9}),deepGreen=new THREE.MeshStandardMaterial({color:0x0f492d,roughness:.9}),snow=new THREE.MeshStandardMaterial({color:0xf3fbff,roughness:.72}),red=new THREE.MeshStandardMaterial({color:0xc72f43,roughness:.5}),gold=new THREE.MeshStandardMaterial({color:0xffcf63,metalness:.25,roughness:.38}),trunk=new THREE.MeshStandardMaterial({color:0x71503b,roughness:.95});
+ const add=(geometry,material,x,y,z)=>{const o=new THREE.Mesh(geometry,material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;holidayGroup.add(o);return o;};
+ const makeTree=(x,z,scale=1)=>{const t=add(new THREE.CylinderGeometry(.48*scale,.8*scale,3.2*scale,7),trunk,x,1.6*scale,z);for(let tier=0;tier<3;tier++){const h=(8-tier*1.15)*scale,r=(4.2-tier*.65)*scale,y=(4.4+tier*3.15)*scale;add(new THREE.ConeGeometry(r,h,8),tier%2?deepGreen:green,x,y,z);const cap=add(new THREE.ConeGeometry(r*.98,h*.18,8),snow,x,y+h*.36,z);cap.material=snow;}add(new THREE.OctahedronGeometry(.85*scale,0),gold,x,13.9*scale,z);
+  for(let k=0;k<9;k++){const a=k*2.4,y=(4.4+(k%3)*3.15)*scale,rr=(3.25-(k%3)*.58)*scale;add(new THREE.SphereGeometry(.34*scale,8,6),[red,gold,new THREE.MeshBasicMaterial({color:0x35d982})][k%3],x+Math.cos(a)*rr,y,z+Math.sin(a)*rr);}
+  const base=add(new THREE.CircleGeometry(5.5*scale,16),snow,x,.09,z);base.rotation.x=-Math.PI/2;
+ };
+ for(const [x,z,s] of [[-79,-82,1],[-79,0,.9],[-79,82,1],[79,-82,1],[79,0,.9],[79,82,1],[32,-130,.85],[-32,130,.85]])makeTree(x,z,s);
+ // Regalos decorativos junto a los árboles, todos fuera del área de juego.
+ for(const [x,z] of [[-73,-87],[73,-87],[-73,87],[73,87],[-85,4],[85,4]]){const box=add(new THREE.BoxGeometry(2.8,2.2,2.8),((x+z)&1)?red:green,x,1.1,z);const ribbon=add(new THREE.BoxGeometry(.42,2.25,2.84),gold,x,1.1,z);const lid=add(new THREE.BoxGeometry(2.9,.32,2.9),gold,x,2.18,z);add(new THREE.TorusGeometry(.62,.13,6,10),gold,x,2.6,z).rotation.x=Math.PI/2;}
+ // Guirnalda de luces por fuera del perímetro de la cancha.
+ const points=[new THREE.Vector3(-76,8,-116),new THREE.Vector3(76,8,-116),new THREE.Vector3(76,8,116),new THREE.Vector3(-76,8,116),new THREE.Vector3(-76,8,-116)];const wire=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),96,.12,5,false),new THREE.MeshBasicMaterial({color:0x246046}));holidayGroup.add(wire);
+ const bulbs=[0xff394f,0xffd65b,0x56e68b,0x8bdfff];for(let side=0;side<4;side++){const a=points[side],b=points[side+1];for(let n=0;n<15;n++){const t=(n+.5)/15,x=a.x+(b.x-a.x)*t,y=a.y-.22-Math.sin(t*Math.PI)*1.1,z=a.z+(b.z-a.z)*t,o=add(new THREE.SphereGeometry(.43,8,6),new THREE.MeshBasicMaterial({color:bulbs[(n+side)%bulbs.length]}),x,y,z);}}
+}
+makeHolidayDecor();
+function animateHoliday(dt){updateHolidaySnow(dt);}
 // Ambientación de los cuatro mapas. La cancha y sus colisiones siguen iguales.
 function makeMapDressing(){
   const beach=new THREE.Group(),house=new THREE.Group(),table=new THREE.Group();
   const mat=(color,roughness=0.85)=>new THREE.MeshStandardMaterial({color,roughness});
-  const beachSand=mat(0xe4ce94),sea=mat(0x168fc0,0.48),leaf=mat(0x238855),trunk=mat(0x806040),houseWall=mat(0xe8d8bb),wood=mat(0x785034),fabric=mat(0x315277),cushion=mat(0xd1a66f),tableWood=mat(0x704323),tableEdge=mat(0x4b2c1b),chairMat=mat(0x9b6c45),bookMat=mat(0x2866a5),cupMat=mat(0xe6e9e8,0.2);
+  const beachSand=mat(0xe8f4f4),sea=mat(0x75bdd7,0.48),leaf=mat(0x238855),trunk=mat(0x806040),houseWall=mat(0xe5edf0),wood=mat(0x785034),fabric=mat(0x25553f),cushion=mat(0xb73442),tableWood=mat(0x94633c),tableEdge=mat(0x4b2c1b),chairMat=mat(0x9b6c45),bookMat=mat(0x2866a5),cupMat=mat(0xe6e9e8,0.2);
   const box=(group,w,h,d,x,y,z,material)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;group.add(o);return o;};
   // Costa, arena de arena, palmeras y sombrillas alrededor del campo.
   const ocean=new THREE.Mesh(new THREE.PlaneGeometry(1100,1100),sea);ocean.rotation.x=-Math.PI/2;ocean.position.y=-1.3;beach.add(ocean);
@@ -507,9 +533,9 @@ function applyArenaMap(id){
   if(!mapDressings.beach)makeMapDressing();
   for(const k of Object.keys(mapDressings))mapDressings[k].visible=k===id;
   stadiumGroup.visible=id==='stadium';drawFieldTexture(id);
-  const themes={stadium:{sky:0x0a1230,fog:0x0a1230,near:160,far:420,light:1.12},beach:{sky:0x87cef2,fog:0x9bdcf0,near:190,far:440,light:1.55},house:{sky:0x332b24,fog:0x514539,near:180,far:420,light:0.94},table:{sky:0x3b2d25,fog:0x5b4433,near:170,far:390,light:1.02}};
-  const t=themes[id]||themes.stadium;scene.background.setHex(t.sky);scene.fog.color.setHex(t.fog);scene.fog.near=t.near;scene.fog.far=t.far;sun.intensity=t.light;sun.color.setHex(id==='beach'?0xffefcf:id==='house'||id==='table'?0xffdfbb:0xffffff);l1.intensity=id==='house'?0.35:1.2;l2.intensity=id==='house'?0.35:1.2;
-  if(fieldMesh){fieldMesh.material.color.setHex(id==='beach'?0xfff2cc:id==='house'?0xf2dfc1:id==='table'?0xffd6a5:0xffffff);fieldMesh.material.needsUpdate=true;}
+  const themes={stadium:{sky:0x8fb8d1,fog:0xb9d5e4,near:160,far:420,light:1.16},beach:{sky:0xafd8e8,fog:0xc8e3ea,near:190,far:440,light:1.42},house:{sky:0x70869a,fog:0xa7b5bd,near:180,far:420,light:1.04},table:{sky:0x728a9b,fog:0xaabcc7,near:170,far:390,light:1.1}};
+  const t=themes[id]||themes.stadium;scene.background.setHex(t.sky);scene.fog.color.setHex(t.fog);scene.fog.near=t.near;scene.fog.far=t.far;sun.intensity=t.light;sun.color.setHex(0xd9efff);l1.intensity=id==='house'?0.48:1.12;l2.intensity=id==='house'?0.48:1.12;
+  if(fieldMesh){fieldMesh.material.color.setHex(id==='beach'?0xfffbef:id==='house'?0xf0f7fa:id==='table'?0xeaf6fa:0xf2faff);fieldMesh.material.needsUpdate=true;}
   updateMapButtons();
 }
 makeMapDressing();
@@ -595,6 +621,13 @@ function makeCar(team,human,role,color,model=0){
   // luz baja bajo el chasis y dos tubos de escape
   const under=new THREE.Mesh(new THREE.BoxGeometry(M.w*0.78,0.035,M.l*0.62),new THREE.MeshBasicMaterial({color:accent,transparent:true,opacity:0.55}));under.position.y=-0.46;g.add(under);
   for(const sx of[-0.55,0.55]){const pipe=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.16,0.35,8),dark);pipe.rotation.x=Math.PI/2;pipe.position.set(sx,-0.27,-M.l*0.53);g.add(pipe);}
+  // Accesorios cosméticos del evento: gorro navideño y corona en todos los modelos.
+  const hatBrim=new THREE.Mesh(new THREE.TorusGeometry(.43,.13,8,18),new THREE.MeshStandardMaterial({color:0xf5f4ed,roughness:.75}));hatBrim.rotation.x=Math.PI/2;hatBrim.position.set(0,1.2,-.23);g.add(hatBrim);
+  const hatCone=new THREE.Mesh(new THREE.ConeGeometry(.39,.72,12),new THREE.MeshStandardMaterial({color:0xd52e43,roughness:.62}));hatCone.position.set(0,1.57,-.23);hatCone.rotation.z=.18;g.add(hatCone);
+  const hatPom=new THREE.Mesh(new THREE.SphereGeometry(.16,8,6),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8}));hatPom.position.set(.07,1.94,-.16);g.add(hatPom);
+  const wreath=new THREE.Mesh(new THREE.TorusGeometry(.34,.1,7,16),new THREE.MeshStandardMaterial({color:0x23894f,roughness:.85}));wreath.position.set(0,.03,M.l*.5+.2);g.add(wreath);
+  const bowMat=new THREE.MeshStandardMaterial({color:0xffd45e,metalness:.2,roughness:.4});for(const sx of[-.13,.13]){const bow=new THREE.Mesh(new THREE.SphereGeometry(.13,7,6),bowMat);bow.scale.set(1,.72,.48);bow.position.set(sx,.2,M.l*.5+.2);g.add(bow);}
+  const roofLights=[0xff3f52,0xffd557,0x62e992,0x9beaff];for(let k=0;k<8;k++){const a=k*Math.PI/4,bulb=new THREE.Mesh(new THREE.SphereGeometry(.075,6,5),new THREE.MeshBasicMaterial({color:roofLights[k%4]}));bulb.position.set(Math.cos(a)*.68,1.04,-.23+Math.sin(a)*.46);g.add(bulb);}
   const trailStyle=BOOST_STYLES[human?cfg.boost:0]||BOOST_STYLES[0];const fl=new THREE.Mesh(new THREE.ConeGeometry(0.4,2.2,8),new THREE.MeshBasicMaterial({color:human?trailStyle.color:accent,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false}));fl.rotation.x=-Math.PI/2;fl.position.set(0,-0.05,-2.8);fl.visible=false;g.add(fl);
   // Pequeños difusores traseros para resaltar la silueta al acelerar.
   for(const sx of[-0.36,0.36]){const fin=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.18,0.5),dark);fin.position.set(sx,-0.39,-M.l*0.38);g.add(fin);}
@@ -1700,7 +1733,7 @@ function loop(now){
   const dt=Math.min(0.05,(now-last)/1000);last=now;
   fpsFrames++;if(now-fpsLast>=500){fpsDisplay=Math.round(fpsFrames*1000/(now-fpsLast));const ms=fpsFrames?((now-fpsLast)/fpsFrames):0;const pe=$('perf');if(pe)pe.textContent=fpsDisplay+' FPS · '+ms.toFixed(1)+' ms/frame';fpsFrames=0;fpsLast=now;}
   menuPad();
-  upd(dt);
+  upd(dt);animateHoliday(dt);
   if(lanRole==='client'&&lanGameStarted)smoothLanSnapshot(dt);
   updateCarNameTags();
   if(state==='paused'){}else if(human&&state==='replay')updateReplayCam(dt);else if(human&&state!=='menu')updCam(dt);else{const t=now/5000;if(showCar){showCar.yaw=t*2.2;showCar.g.position.copy(showCar.p);showCar.g.quaternion.copy(carQ(showCar));if(showCar.shadow){showCar.shadow.position.set(showCar.p.x,0.075,showCar.p.z);showCar.shadow.material.opacity=shadowMode==='dynamic'?0.28:0.58;}}camera.position.set(Math.sin(t)*11,3.6,Math.cos(t)*11);camera.lookAt(0,1,0);}
