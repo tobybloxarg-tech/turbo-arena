@@ -426,9 +426,14 @@ function stepGroundTilt(c,dt){
   c.pitch=oldPitch+epsilon;const p1=carFloorY(c);c.pitch=oldPitch-epsilon;const p0=carFloorY(c);c.pitch=oldPitch;
   c.roll=oldRoll+epsilon;const r1=carFloorY(c);c.roll=oldRoll-epsilon;const r0=carFloorY(c);c.roll=oldRoll;
   const dp=(p1-p0)/(2*epsilon),dr=(r1-r0)/(2*epsilon);
+  const upright=Math.cos(c.pitch)*Math.cos(c.roll);
+  // Nose/tail/side contacts are unstable: a small gravity torque breaks the false balance.
+  const tipTorque=upright>-0.3&&upright<0.4?18:0;
+  const pitchAngle=Math.atan2(Math.sin(c.pitch),Math.cos(c.pitch));
+  const rollAngle=Math.atan2(Math.sin(c.roll),Math.cos(c.roll));
   const damping=Math.exp(-4.0*dt);
-  c.groundPitchV=((c.groundPitchV||0)-dp*8.5*dt)*damping;
-  c.groundRollV=((c.groundRollV||0)-dr*8.5*dt)*damping;
+  c.groundPitchV=((c.groundPitchV||0)-dp*8.5*dt-Math.sign(pitchAngle)*tipTorque*dt)*damping;
+  c.groundRollV=((c.groundRollV||0)-dr*8.5*dt-Math.sign(rollAngle)*tipTorque*dt)*damping;
   c.groundPitchV=Math.max(-6,Math.min(6,c.groundPitchV));c.groundRollV=Math.max(-6,Math.min(6,c.groundRollV));
   c.pitch+=c.groundPitchV*dt;c.roll+=c.groundRollV*dt;
   c.p.y=carFloorY(c);
