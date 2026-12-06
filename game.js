@@ -32,13 +32,15 @@ function chooseDifficulty(match){
   if(match.comp&&progress.level>=10)lo=Math.max(lo,Math.min(hi,2));
   return lo+Math.floor(Math.random()*(hi-lo+1));
 }
-function awardMatchXP(won){
-  if(!won||xpAwarded)return null;xpAwarded=true;if(progress.level>=300)return null;
-  progress.xp+=50;let reward=null,leveled=[];
+function awardXP(amount){
+  amount=Math.max(0,Math.floor(Number(amount)||0));if(!amount||progress.level>=300)return null;
+  progress.xp+=amount;let reward=null,leveled=[];
   while(progress.xp>=100&&progress.level<300){progress.xp-=100;progress.level++;const got=rewardForLevel(progress.level);if(got){if(got.type==='auto'&&!progress.unlockedModels.includes(got.id))progress.unlockedModels.push(got.id);if(got.type==='color'&&!progress.unlockedColors.includes(got.id))progress.unlockedColors.push(got.id);if(got.type==='boost'&&!progress.unlockedBoosts.includes(got.id))progress.unlockedBoosts.push(got.id);leveled.push(got);reward=got;}}
   if(progress.level>=300)progress.xp=0;saveProgress();
-  return {xp:50,level:progress.level,reward,leveled};
+  return {xp:amount,level:progress.level,reward,leveled};
 }
+function awardMatchXP(won){if(!won||xpAwarded)return null;xpAwarded=true;return awardXP(50);}
+function toastGoalXP(){const e=$('goalXpToast');if(!e)return;e.textContent='XP +10';e.classList.remove('show');void e.offsetWidth;e.classList.add('show');}
 function describeRewards(r){if(!r)return '';const names=r.leveled.map(x=>x.type==='auto'?'Auto '+x.name:x.type==='color'?'Color '+x.name:x.type==='boost'?'Turbo '+x.name:x.name);return ' · '+(names.length?'RECOMPENSA: '+names.join(', ')+' · ':'')+'Nivel '+r.level;}
 
 const MAPS=[{id:'stadium',name:'ESTADIO NORMAL'},{id:'beach',name:'PLAYA'},{id:'house',name:'ADENTRO DE UNA CASA'},{id:'table',name:'EN UNA MESA DE CASA'}];
@@ -1378,7 +1380,7 @@ function goal(team){
   const pinchGoal=ball.pinchAt&&performance.now()-ball.pinchAt<8000&&ball.pinchCar&&ball.pinchCar.team===team;
   if(pinchGoal){award(ball.pinchCar,ball.pinchType+' AL ARCO',100,'#63eaff');ball.pinchAt=0;}
   if(cur.training){state='goal';stTimer=2;goalReplayPending=false;const name=lastTouch&&lastTouch.human?playerName:'Autor desconocido';const speed=Math.round(ball.v.length()*3.6);const text=pinchGoal?'¡'+ball.pinchType+' AL ARCO!':'¡GOL!';$('trinfo').textContent=text+' · Reiniciando la práctica…';msg(text+'\n'+name+'\n'+speed+' km/h');beep(700,0.25,'sine',0.2);return;}
-  score[team]++;const scoreNode=$(team===0?'sb':'so');scoreNode.classList.remove('score-pop');void scoreNode.offsetWidth;scoreNode.classList.add('score-pop');flashArena(team);if(lastTouch&&lastTouch.team===team){lastTouch.stats.g++;award(lastTouch,'¡GOL!',100,'#ffffff');
+  score[team]++;const playerGoal=!!(lastTouch&&lastTouch.human&&lastTouch.team===team&&team===human.team);if(playerGoal){awardXP(10);toastGoalXP();}const scoreNode=$(team===0?'sb':'so');scoreNode.classList.remove('score-pop');void scoreNode.offsetWidth;scoreNode.classList.add('score-pop');flashArena(team);if(lastTouch&&lastTouch.team===team){lastTouch.stats.g++;award(lastTouch,'¡GOL!',100,'#ffffff');
     if(prevTouch&&prevTouch.car!==lastTouch&&prevTouch.car.team===team&&performance.now()-prevTouch.t<7000){prevTouch.car.stats.a++;award(prevTouch.car,'ASISTENCIA',50,'#7ad0ff');}}
   goalTeam=team;
   const scoring=team?'NARANJA':'AZUL';

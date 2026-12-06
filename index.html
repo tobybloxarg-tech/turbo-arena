@@ -23,7 +23,7 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 #camBadge{position:absolute;left:50%;top:58px;transform:translateX(-50%);padding:5px 10px;border:1px solid #ffffff40;background:#07121bcc;color:#c6eaff;font-size:9px;font-weight:900;letter-spacing:1.2px;box-shadow:0 3px 10px #0006;transition:all .2s}
 #camBadge.ball{border-color:#43cbff;color:#9beaff}
 #boostToast{position:absolute;right:14px;top:48%;transform:translateY(-50%);min-width:95px;padding:7px 10px;text-align:center;font-size:12px;font-weight:1000;letter-spacing:1px;color:#fff;background:linear-gradient(90deg,#ce6116dd,#ffae32dd);border:1px solid #ffe0a477;box-shadow:0 0 18px #ff972e77;opacity:0;pointer-events:none}
-#boostToast.show{animation:toast-pop 1.15s ease-out both}@keyframes toast-pop{0%{opacity:0;transform:translate(18px,-50%) scale(.8)}15%,65%{opacity:1;transform:translate(0,-50%) scale(1)}100%{opacity:0;transform:translate(-8px,-50%) scale(.96)}}
+#boostToast.show{animation:toast-pop 1.15s ease-out both}#goalXpToast{position:absolute;right:14px;top:40%;transform:translateY(-50%);padding:9px 13px;text-align:center;font-size:16px;font-weight:1000;letter-spacing:1px;color:#aaffb8;background:linear-gradient(90deg,#087c49ed,#12bf72ed);border:1px solid #aaffb899;border-radius:12px;box-shadow:0 0 20px #29ff9877;opacity:0;pointer-events:none}#goalXpToast.show{animation:toast-pop 1.4s ease-out both}@keyframes toast-pop{0%{opacity:0;transform:translate(18px,-50%) scale(.8)}15%,65%{opacity:1;transform:translate(0,-50%) scale(1)}100%{opacity:0;transform:translate(-8px,-50%) scale(.96)}}
 #msg.goal-celebration{top:19%;font-size:min(38px,8vw);letter-spacing:1px;text-shadow:0 0 12px currentColor,0 4px 16px #000;animation:goal-pop .55s cubic-bezier(.2,1.5,.4,1) both}
 @keyframes goal-pop{from{opacity:0;transform:scale(.55) translateY(16px)}to{opacity:1;transform:scale(1) translateY(0)}}
 #boost{position:absolute;right:14px;top:60px;width:90px;height:90px}
@@ -182,7 +182,7 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 <div id="hud" class="hid">
 <div class="profile-card hud-profile" id="profileHud"><div class="profile-title">NIVEL 0 · Tobi</div><div class="xp-track"><div class="xp-fill"></div></div><div class="xp-count">0 / 100 XP</div></div>
 <div id="score"><div id="sb">0</div><div id="tm">3:00</div><div id="so">0</div></div>
-<div id="dif"></div><div id="camBadge" class="ball">CÁMARA · PELOTA</div><div id="boostToast"></div>
+<div id="dif"></div><div id="camBadge" class="ball">CÁMARA · PELOTA</div><div id="boostToast"></div><div id="goalXpToast" aria-live="polite"></div>
 <div id="trinfo" class="hid"></div><button id="trreset" class="hid">REINICIAR</button>
 <div id="msg"></div>
 <div id="trk"></div>
