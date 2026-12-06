@@ -246,7 +246,7 @@ function smoothLanSnapshot(dt){
   if(lanRole!=='client'||!lanClientTargets)return;
   const m=lanClientTargets,a=1-Math.exp(-dt*28);
   if(Array.isArray(m.cars))m.cars.forEach((v,i)=>{const c=cars[i];if(!c||!v)return;if(v.name&&v.name!==c.playerName)setCarName(c,v.name);if(v.color!==undefined&&v.model!==undefined)setCarAppearance(c,v.color,v.model);const target=tv.set(v.x,v.y,v.z);if(c.p.distanceToSquared(target)>100)c.p.copy(target);else c.p.lerp(target,a);c.g.position.copy(c.p);c.yaw=v.yaw;c.pitch=v.pitch;c.roll=v.roll;if(v.q){const q=new THREE.Quaternion().fromArray(v.q);c.g.quaternion.slerp(q,a);}else{c.g.quaternion.copy(carQ(c));}if(v.vel)c.v.fromArray(v.vel);if(v.stats)c.stats=v.stats;c.boost=v.boost;c.ground=!!v.ground;c.wall=v.wall?'remote':null;c.dead=v.dead;c.respawnShield=v.respawnShield||0;if(c.shield){c.shield.visible=c.respawnShield>0;c.shield.material.opacity=0.32;}c.g.visible=!!v.visible;if(c.shadow)c.shadow.position.set(c.p.x,0.075,c.p.z);});
-  if(human){if(human.dead>0){const e=$('demoStatus');e.textContent='DEMOLIDO · reaparecés en '+Math.max(0,human.dead).toFixed(1)+' s';e.classList.remove('hid','shield');}else if(human.respawnShield>0){const e=$('demoStatus');e.textContent='ESCUDO · '+human.respawnShield.toFixed(1)+' s';e.classList.remove('hid');e.classList.add('shield');}else if($('demoStatus').classList.contains('shield'))$('demoStatus').classList.add('hid');}
+  if(human){if(human.dead>0){const e=$('demoStatus');e.textContent='DEMOLIDO · reaparecés en '+Math.max(0,human.dead).toFixed(1)+' s';e.classList.remove('hid','shield');}else if(human.respawnShield>0){const e=$('demoStatus');e.textContent='ESCUDO · '+human.respawnShield.toFixed(1)+' s';e.classList.remove('hid');e.classList.add('shield');}else $('demoStatus').classList.add('hid');}
   if(m.ball){const target=tv.set(m.ball.x,m.ball.y,m.ball.z);if(ball.p.distanceToSquared(target)>100)ball.p.copy(target);else ball.p.lerp(target,a);ball.m.position.copy(ball.p);ball.v.set(m.ball.vx||0,m.ball.vy||0,m.ball.vz||0);}
 }
 function sendLanInput(dt){if(lanRole!=='client'||!lanGameStarted||!window.LanBridge)return;lanNetTimer-=dt;if(lanNetTimer>0)return;lanNetTimer=1/60;const i=human.in;window.LanBridge.send(JSON.stringify({type:'input',x:i.x,y:i.y,jump:i.jump,boost:i.boost,drift:i.drift,roll:i.roll,name:playerName,color:cfg.color,model:cfg.model,t:performance.now()}));}
@@ -646,8 +646,11 @@ function landCar(c,impactSpeed){
   const tip=Math.max(0,1-upright);
   c.p.y=carFloorY(c);
   c.landingSettle=0;
-  c.fAge=99;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.mustyUntil=0;c.waveDashPending=false;
-  const keep=Math.max(0.45,Math.min(0.92,0.94-Math.min(impactSpeed,24)*0.012-tip*0.17));
+  c.fAge=99;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.mustyUntil=0;c.flickUntil=0;c.flickKind='';c.waveDashPending=false;
+  let keep=Math.max(0.45,Math.min(0.92,0.94-Math.min(impactSpeed,24)*0.012-tip*0.17));
+  // Recuperación con derrape: sólo al tocar de ruedas, con velocidad lateral y derrape sostenido.
+  const sideways=Math.abs(c.v.x*Math.cos(c.yaw)-c.v.z*Math.sin(c.yaw));
+  if(c.in.drift&&upright>0.75&&sideways>5&&impactSpeed>2){keep=Math.max(keep,0.94);if(performance.now()-(c.lastPowerslideRecovery||0)>1500){c.lastPowerslideRecovery=performance.now();award(c,'RECUPERACIÓN CON DERRAPE',10,'#9cecff');}}
   c.v.x*=keep;c.v.z*=keep;
   c.jumps=1;c.jt=0;c.recovering=false;
   c.turtle=!!(c.human&&upright<0.4);c.turtleT=0;
@@ -769,7 +772,7 @@ function newMatch(){
   kickoff();
 }
 function kickoff(){
-  replayBuffer=[];replayFrames=[];replayClock=0;goalReplayPending=false;
+  $('demoStatus').classList.add('hid');$('demoStatus').classList.remove('shield');replayBuffer=[];replayFrames=[];replayClock=0;goalReplayPending=false;
   const n=cur.mode||1;const cnt=[0,0];
   cars.forEach(c=>{spawnPos(c,cnt[c.team]++,n);});
   ball.p.set(0,BR+0.2,0);ball.v.set(0,0,0);ball.lastBackboard=0;ball.pinchAt=0;ball.pinchCar=null;ball.pinchType='';lastTouch=null;prevTouch=null;
@@ -1131,6 +1134,8 @@ function stepCar(c,dt){
     }
     if(c.recovering){}else if(c.cancel>0){c.cancel-=dt;c.yaw+=Math.PI/0.38*dt*c.hfDir;c.pitch*=Math.exp(-11*dt);c.roll*=Math.exp(-11*dt);}
     else if(c.flip>0&&c.hf&&c.fT>0.1&&i.y>0.5){c.cancel=0.38;c.flip=0;c.hf=false;if(c.human)sfxWhoosh(1300,0.3,0.18);award(c,'HALF FLIP',10);}
+    // Flip cancel: movimiento contrario detiene la rotación frontal sin cambiar la velocidad de forma artificial.
+    else if(c.flip>0&&c.fdz>0&&c.fT>0.06&&c.fT<0.35&&i.y< -0.6){c.flip=0;c.waveDashPending=false;award(c,'FLIP CANCEL',10,'#9cecff');}
     else if(c.flip>0){c.flip-=dt;c.pitch+=c.fdz*12.5*dt;c.roll+=c.fdx*12.5*dt;}
     else if(c.fly>0){c.pitch+=c.spin.x*dt;c.roll+=c.spin.z*dt;c.yaw+=c.spin.x*0.4*dt;}
     else{c.yaw-=i.x*4.6*dt;c.pitch+=-i.y*4.6*dt*-1;c.roll+=i.roll*5.5*dt;}
@@ -1150,6 +1155,14 @@ function stepCar(c,dt){
         const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw),rx=Math.cos(c.yaw),rz=-Math.sin(c.yaw);
         c.v.x+=(fx*c.fdz-rx*c.fdx)*(musty?15:10)/nn;c.v.z+=(fz*c.fdz-rz*c.fdx)*(musty?15:10)/nn;if(!c.waveDashPending)c.v.y=Math.max(c.v.y,musty?7:4);
         if(musty)c.mustyUntil=performance.now()+550;
+        // Un flick necesita pelota encima al comenzar el segundo salto y contacto físico durante el giro.
+        c.flickUntil=0;c.flickKind='';
+        if(!musty&&ball.p.y>c.p.y+0.5&&ball.p.distanceTo(c.p)<5.2){
+          if(c.fdz>0&&c.fdx===0)c.flickKind='FRONTAL';
+          else if(c.fdz>0&&c.fdx!==0)c.flickKind='DIAGONAL';
+          else if(c.fdz===0&&c.fdx!==0)c.flickKind='LATERAL';
+          if(c.flickKind){c.flickUntil=performance.now()+500;c.flickSide=Math.sign(i.x)||1;}
+        }
         if(c.jt<0.3&&accel&&i.y>0.3&&Math.abs(i.x)>0.3){const ff=Math.sin(c.yaw),fg=Math.cos(c.yaw);c.v.x+=ff*9;c.v.z+=fg*9;award(c,'SPEED FLIP',15);}
         c.hf=c.fdz<0&&!c.fdx;c.hfDir=Math.sign(i.x)||1;c.fAge=0;
         c.fdx=-c.fdx;
@@ -1246,6 +1259,13 @@ function carBall(c){
         c.mustyUntil=0;award(c,'MUSTY FLICK',35,'#ffd36a');if(c.human)sfxWhoosh(1450,0.35,0.24);
       }
       const hitNow=performance.now();
+      if(c.flickUntil>hitNow&&c.flip>0&&c.flickKind){
+        const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw),rx=Math.cos(c.yaw),rz=-Math.sin(c.yaw);
+        const forward=c.flickKind==='LATERAL'?2:c.flickKind==='DIAGONAL'?10:14;
+        const side=c.flickKind==='FRONTAL'?0:c.flickSide*(c.flickKind==='LATERAL'?13:9);
+        ball.v.x+=fx*forward+rx*side;ball.v.z+=fz*forward+rz*side;ball.v.y+=c.flickKind==='FRONTAL'?8:6;
+        award(c,'FLICK '+c.flickKind,25,'#ffd36a');c.flickUntil=0;c.flickKind='';
+      }
       if(c.ceilingShotUntil>hitNow){award(c,'CEILING SHOT',45,'#8eeaff');c.ceilingShotUntil=0;}
       if(!c.ground&&ball.p.y>5){
         if(hitNow-(c.airTouchT||0)<2200)c.airTouchCount=(c.airTouchCount||0)+1;else c.airTouchCount=1;
@@ -1508,7 +1528,10 @@ const TRAINING={
  ceilingpinch:{name:'CEILING PINCH',hint:'Llevá la pelota al techo y presionala con un toque aéreo hacia el arco.'},
  musty:{name:'MUSTY FLICK',hint:'Con la pelota arriba y cerca: saltá y hacé el segundo salto hacia atrás.'},
  aerial:{name:'AÉREO AL ARCO',hint:'Celular: tocá SALTO, bajá el joystick para levantar la trompa y mantené TURBO a la vez. Teclado: Espacio + S + Shift.'},
- wave:{name:'WAVE DASH',hint:'Saltá hacia adelante y aterrizá con velocidad para encadenar un wave dash.'}
+ wave:{name:'WAVE DASH',hint:'Saltá hacia adelante y aterrizá con velocidad para encadenar un wave dash.'},
+ flick:{name:'FLICKS',hint:'Con la pelota arriba: saltá y después SALTO + adelante, diagonal o lateral.'},
+ flipcancel:{name:'FLIP CANCEL',hint:'Saltá, hacé el segundo salto hacia adelante y enseguida llevá el joystick hacia atrás.'},
+ recovery:{name:'RECUPERACIÓN CON DERRAPE',hint:'Al tocar el suelo de ruedas con velocidad lateral, mantené DERRAPE.'}
 };
 function resetTraining(){
   if(!cur.training||!human)return;
@@ -1533,6 +1556,12 @@ function resetTraining(){
     c.p.set(0,H-5,-20);c.yaw=0;c.ground=false;c.v.set(0,4,18);ball.p.set(0,H-BR-0.2,-12);ball.v.set(0,0,0);
   }else if(cur.training==='musty'){
     c.p.set(0,0.7,-27);c.yaw=0;ball.p.set(0,4,-17);
+  }else if(cur.training==='flick'){
+    c.p.set(0,0.7,-25);c.yaw=0;ball.p.set(0,c.p.y+BR+0.6,-25);ball.v.set(0,0,0);
+  }else if(cur.training==='flipcancel'){
+    c.p.set(0,0.7,-25);c.yaw=0;c.v.set(0,0,16);ball.p.set(0,BR,5);
+  }else if(cur.training==='recovery'){
+    c.p.set(0,7,-25);c.yaw=0;c.ground=false;c.jumps=1;c.v.set(14,-4,10);ball.p.set(0,BR,10);
   }else if(cur.training==='aerial'){
     c.p.set(0,0.7,-19);c.yaw=0;ball.p.set(7,12,-2);ball.v.set(-1,0,3);
   }else if(cur.training==='wave'){
