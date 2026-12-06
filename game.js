@@ -391,7 +391,7 @@ function makeCar(team,human,role,color,model=0){
   g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   scene.add(g);
   const nameTag=makeNameTag(team);scene.add(nameTag);
-  return {team,human,role,g,fl,shadow,nameTag,playerName:'',model,p:new THREE.Vector3(),v:new THREE.Vector3(),yaw:0,pitch:0,roll:0,wall:null,landingSettle:0,wallUp:new THREE.Vector3(0,1,0),wallForward:new THREE.Vector3(0,0,1),boost:33,ground:true,jumps:0,jt:0,flip:0,fdx:0,fdz:0,dead:0,color,
+  return {team,human,role,g,fl,shadow,nameTag,playerName:'',model,p:new THREE.Vector3(),v:new THREE.Vector3(),yaw:0,pitch:0,roll:0,wall:null,landingSettle:0,turtleT:0,wallUp:new THREE.Vector3(0,1,0),wallForward:new THREE.Vector3(0,0,1),boost:33,ground:true,jumps:0,jt:0,flip:0,fdx:0,fdz:0,dead:0,color,
     in:{x:0,y:0,jump:false,boost:false,drift:false,roll:0},jprev:false,jumpHoldT:0,jumpHoldActive:false,turtle:false,recovering:false,waveDashPending:false,stats:{g:0,s:0,sv:0,d:0,a:0,pts:0,t:0},fAge:99,sp:new THREE.Vector3()};
 }
 function setCarAppearance(c,color,model){
@@ -429,7 +429,7 @@ function landCar(c,impactSpeed){
   const keep=Math.max(0.45,Math.min(0.92,0.94-Math.min(impactSpeed,24)*0.012-tip*0.17));
   c.v.x*=keep;c.v.z*=keep;
   c.jumps=1;c.jt=0;c.recovering=false;
-  c.turtle=!!(c.human&&upsideDown);
+  c.turtle=!!(c.human&&upsideDown);c.turtleT=0;
   if(c.turtle){c.ground=true;c.v.y=0;}
   else{
     const rebound=Math.min(5.5,impactSpeed*(upright>0.72?0.18:0.11));
@@ -521,7 +521,7 @@ function spawnPos(c,i,n){
   const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-10,10]:[-14,0,14];
   c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?76:i===1?68:72));
   if(n===3)c.p.z=s*(i===1?84:62);
-  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.landingSettle=0;c.p.y=carFloorY(c);c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.boostCarry=0;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
+  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.landingSettle=0;c.turtleT=0;c.p.y=carFloorY(c);c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.boostCarry=0;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
 }
 function newMatch(){
   cars.forEach(c=>removeCar(c));cars.length=0;
@@ -839,13 +839,19 @@ function stepCar(c,dt){
   c.jprev=c.jprev||false;const jp=i.jump&&!c.jprev;c.jprev=i.jump;
   if(c.ground){
     if(c.turtle){
-      c.v.x*=Math.exp(-2.8*dt);c.v.z*=Math.exp(-2.8*dt);c.v.y=0;c.p.y=carFloorY(c);
-      c.jumps=1;c.jt=0;c.flip=0;
+      c.v.x*=Math.exp(-2.8*dt);c.v.z*=Math.exp(-2.8*dt);c.v.y=0;
+      c.jumps=1;c.jt=0;c.flip=0;c.turtleT=(c.turtleT||0)+dt;
       if(jp){
-        c.ground=false;c.turtle=false;c.recovering=true;c.v.y=10.5;c.p.y=carFloorY(c)+0.05;c.jt=0;c.jumps=0;c.fAge=99;
+        c.ground=false;c.turtle=false;c.turtleT=0;c.recovering=true;c.v.y=10.5;c.p.y=carFloorY(c)+0.05;c.jt=0;c.jumps=0;c.fAge=99;
         if(c.human)sfxWhoosh(760,0.24,0.18);
+      }else if(c.turtleT>0.75){
+        // Si quedó invertido quieto, se endereza suavemente en vez de quedar varado.
+        const step=Math.min(1,4.2*dt);
+        c.pitch-=Math.atan2(Math.sin(c.pitch),Math.cos(c.pitch))*step;
+        c.roll-=Math.atan2(Math.sin(c.roll),Math.cos(c.roll))*step;
+        if(Math.cos(c.pitch)*Math.cos(c.roll)>0.62){c.turtle=false;c.turtleT=0;c.landingSettle=0.55;}
       }
-      c.g.position.copy(c.p);c.g.quaternion.copy(carQ(c));
+      c.p.y=carFloorY(c);c.g.position.copy(c.p);c.g.quaternion.copy(carQ(c));
       if(c.shadow){c.shadow.position.set(c.p.x,0.075,c.p.z);c.shadow.material.opacity=0.68;}
       c.fl.visible=false;return;
     }
@@ -1238,7 +1244,7 @@ function resetTraining(){
   const t=TRAINING[cur.training]||TRAINING.free;
   cars.forEach(c=>{if(!c.human)removeCar(c)});
   goalReplayPending=false;replayBuffer=[];replayFrames=[];replayClock=0;
-  const c=human;c.dead=0;c.wall=null;c.wallCool=0;c.g.visible=true;c.v.set(0,0,0);c.pitch=c.roll=0;c.yaw=0;c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.landingSettle=0;c.jumpHoldActive=false;c.jumpHoldT=0;c.boost=100;c.boostCarry=0;c.flip=0;c.cancel=0;c.hf=false;c.fAge=99;c.fT=0;c.fly=0;c.jumps=1;c.jt=0;c.jt2=0;c.aerial=false;c.botFlip=false;c.stuck=false;c.stuckT=0;c.mustyUntil=0;c.flipResetLock=false;c.in.jump=false;c.in.boost=false;c.in.drift=false;c.in.x=c.in.y=c.in.roll=0;
+  const c=human;c.dead=0;c.wall=null;c.wallCool=0;c.g.visible=true;c.v.set(0,0,0);c.pitch=c.roll=0;c.yaw=0;c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.landingSettle=0;c.turtleT=0;c.jumpHoldActive=false;c.jumpHoldT=0;c.boost=100;c.boostCarry=0;c.flip=0;c.cancel=0;c.hf=false;c.fAge=99;c.fT=0;c.fly=0;c.jumps=1;c.jt=0;c.jt2=0;c.aerial=false;c.botFlip=false;c.stuck=false;c.stuckT=0;c.mustyUntil=0;c.flipResetLock=false;c.in.jump=false;c.in.boost=false;c.in.drift=false;c.in.x=c.in.y=c.in.roll=0;
   ball.v.set(0,0,0);ball.lastBackboard=0;ball.pinchAt=0;ball.pinchCar=null;ball.pinchType='';ball.backboardSide=0;ball.pv={x:0,y:0,z:0};lastTouch=null;prevTouch=null;score=[0,0];pads.forEach(p=>{p.t=0;p.m.visible=true;p.ring.visible=true;p.core.visible=true;});
   if(cur.training==='psycho'){
     c.p.set(0,0.7,-L+18);c.yaw=0;
