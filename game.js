@@ -541,8 +541,24 @@ function applyArenaMap(id){
 makeMapDressing();
 // ball
 const ball={m:new THREE.Group(),p:new THREE.Vector3(),v:new THREE.Vector3()};
-ball.m.add(new THREE.Mesh(new THREE.IcosahedronGeometry(BR,1),new THREE.MeshLambertMaterial({color:0xf2f2f2,flatShading:true})));
-ball.m.add(new THREE.Mesh(new THREE.IcosahedronGeometry(BR*1.01,1),new THREE.MeshBasicMaterial({color:0x222233,wireframe:true})));
+// Textura de paneles hexagonales inspirada en una pelota clásica de fútbol.
+// Solo cambia la apariencia: radio y física de la pelota quedan iguales.
+function makeFootballTexture(){
+  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#f5f5f0';ctx.fillRect(0,0,canvas.width,canvas.height);
+  const size=57,stepX=128,stepY=99;
+  for(let row=-1;row<7;row++)for(let col=-1;col<10;col++){
+    const cx=col*stepX+(row%2?stepX/2:0),cy=row*stepY;
+    ctx.beginPath();for(let k=0;k<6;k++){const a=Math.PI/3*k+Math.PI/6,x=cx+size*Math.cos(a),y=cy+size*Math.sin(a);if(k===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();
+    const dark=((col+row*2+20)%5===0)||((col*3+row+40)%11===0);
+    ctx.fillStyle=dark?'#20252b':'#f7f7f1';ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#59616a';ctx.stroke();
+    ctx.lineWidth=2;ctx.strokeStyle=dark?'#424a52':'#d3d7d9';ctx.stroke();
+  }
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();return texture;
+}
+const footballTexture=makeFootballTexture();
+ball.m.add(new THREE.Mesh(new THREE.SphereGeometry(BR,32,24),new THREE.MeshLambertMaterial({map:footballTexture})));
+
 ball.m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
 scene.add(ball.m);
 const ballShadow=makeSoftShadow(2.7,2.7,0.48);
