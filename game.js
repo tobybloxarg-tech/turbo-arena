@@ -662,12 +662,15 @@ function botAI(c,dt){
     const tt=o=>Math.hypot(ball.p.x-o.p.x,ball.p.z-o.p.z)/d.spd+((o.p.z-ball.p.z)*dir>3?1.2:0);
     let rank=0;const mt=tt(c);
     for(const m of cars){if(m!==c&&m.team===c.team&&m.dead<=0&&tt(m)<mt)rank++;}
-    // Detecta una pelota que puede entrar en nuestra zona de arco pronto.
-    let danger=false,threat=null;
+    // Detecta un tiro que cruza el área y calcula el punto de bloqueo antes del arco.
+    let danger=false,threat=null,saveQ=null;
     for(const q of ballPath){
       if(q.z*own>L-30&&Math.abs(q.x)<GW+8){danger=true;if(!threat||q.z*own>threat.z*own)threat=q;}
+      if(ball.v.z*own>3&&q.z*own>=L-17&&q.z*own<=L+GD+BR&&Math.abs(q.x)<GW+3&&q.y<GH+3){
+        if(!saveQ||q.t<saveQ.t)saveQ=q;
+      }
     }
-    c.rank=rank;c.tBoost=false;c.attack=false;c.demo=false;
+    c.rank=rank;c.tBoost=false;c.attack=false;c.demo=false;c.saveMode=false;c.saveQ=null;
     const nowMs=performance.now();
     if(c.demoTarget&&(c.demoTarget.dead>0||c.demoTarget.team===c.team||nowMs>(c.demoUntil||0)||Math.hypot(c.demoTarget.p.x-c.p.x,c.demoTarget.p.z-c.p.z)>48))c.demoTarget=null;
     const q=pickIntercept(c,d);
@@ -681,7 +684,21 @@ function botAI(c,dt){
       tx=q.x-sx*(BR+3.8);tz=q.z-sz*(BR+3.8);
       c.attack=hdist<15;c.tBoost=sp<52&&c.boost>3;c.ty=q.y;
     };
-    if(danger){
+    // El bot mejor ubicado para la intercepción cubre un tiro aun si es el único bot del equipo.
+    let keeper=null;
+    if(saveQ){
+      let best=Infinity;
+      for(const m of cars){
+        if(m.team!==c.team||m.dead>0||m.human||m.remote)continue;
+        const cost=Math.hypot(m.p.x-saveQ.x,m.p.z-saveQ.z);
+        if(cost<best){best=cost;keeper=m;}
+      }
+    }
+    if(danger&&saveQ&&keeper===c){
+      tx=clampN(saveQ.x,-GW+2,GW-2);tz=clampN(saveQ.z,-L+4,L-4);
+      c.saveMode=true;c.saveQ={x:saveQ.x,y:saveQ.y,z:saveQ.z,t:saveQ.t};
+      c.aimErr=0;c.tBoost=sp<42&&c.boost>6&&Math.hypot(tx-c.p.x,tz-c.p.z)>5;
+    }else if(danger){
       // Quien llega primero despeja; sus compañeros protegen el centro de su arco.
       const emergency=rank===0||hdist<11;
       if(emergency){
@@ -692,7 +709,11 @@ function botAI(c,dt){
         c.attack=hdist<14;
         c.tBoost=sp<35&&c.boost>8;c.ty=clearQ.y;
       }else{
-        tx=clampN((threat||q).x*0.45,-GW+3,GW-3);tz=own*(L-13);
+        // El segundo bot hace de arquero: se alinea con el tiro previsto y no abandona el arco.
+        const target=saveQ||threat||q;
+        tx=clampN(target.x,-GW+2,GW-2);tz=own*(L-17);
+        c.saveMode=false;c.saveQ=null;
+        c.tBoost=sp<35&&c.boost>6&&Math.hypot(tx-c.p.x,tz-c.p.z)>5;
       }
     }else if(rank===0){
       offense();
@@ -713,7 +734,7 @@ function botAI(c,dt){
     }
     // Si el bot está delante de la pelota, rodearla por un costado en lugar
     // de atravesarla en dirección a su propio arco.
-    if((rank===0||danger&&hdist<11)&&(c.p.z-ball.p.z)*dir>4&&hdist<14){
+    if(!c.saveMode&&(rank===0||danger&&hdist<11)&&(c.p.z-ball.p.z)*dir>4&&hdist<14){
       const side=c.p.x>=ball.p.x?1:-1;
       tx=ball.p.x+side*(BR+5);tz=ball.p.z+own*(BR+5);
       c.attack=false;c.tBoost=sp<25&&c.boost>8;
@@ -757,7 +778,10 @@ function botAI(c,dt){
     i.boost=!!(c.tBoost&&c.boost>4&&Math.abs(da)<0.22&&(tdist>9||c.attack||c.demo)&&sp<46&&Math.random()<0.4+0.6*d.boost);
     c.jt2=(c.jt2||0)-dt;
     if(c.jt2<=0&&state==='play'){
-      if(c.attack&&hdist<7.5&&faceBall&&Math.abs(da)<0.42&&ball.p.y<5.5&&Math.random()<(d.n==='Extremo'?0.18:d.jump*0.5)){i.jump=true;c.jt2=1;c.botFlip=true;}
+      // El arquero salta con la trayectoria de tiro, aunque no sea el bot más cercano a la pelota.
+      if(c.saveMode&&c.saveQ&&c.saveQ.t>0.04&&c.saveQ.t<1.05&&Math.abs(c.p.x-c.saveQ.x)<7&&Math.abs(c.p.z-c.saveQ.z)<10&&c.saveQ.y>2.4&&c.saveQ.y<GH+4){
+        i.jump=true;c.jt2=0.9;c.aerial=true;c.botFlip=false;
+      }else if(c.attack&&hdist<7.5&&faceBall&&Math.abs(da)<0.42&&ball.p.y<5.5&&Math.random()<(d.n==='Extremo'?0.18:d.jump*0.5)){i.jump=true;c.jt2=1;c.botFlip=true;}
       else if(c.rank===0&&ball.p.y>=5&&ball.p.y<13&&hdist<14&&Math.abs(da)<0.35&&d.jump>=0.8&&c.boost>25&&faceBall){i.jump=true;c.jt2=1.5;c.aerial=true;c.botFlip=false;}
     }
   }else{
@@ -996,7 +1020,7 @@ function carBall(c){
       const bs=ball.v.length();if(bs>78)ball.v.multiplyScalar(78/bs);
       {const nowT=performance.now(),own=c.team===0?-1:1;
         if(lastTouch&&lastTouch!==c&&nowT-lastTouchT<6000)prevTouch={car:lastTouch,t:lastTouchT};else if(lastTouch===c){}else prevTouch=null;
-        if(ball.p.z*own>L-38&&ball.v.z*own>12&&Math.abs(ball.p.x)<GW+6){award(c,'¡ATAJADA!',50,'#6aff9a');c.stats.sv++;}
+        if(ball.p.z*own>L-38&&ball.v.z*own<-12&&Math.abs(ball.p.x)<GW+6){award(c,'¡ATAJADA!',50,'#6aff9a');c.stats.sv++;}
         if(c.flip>0){ball.v.addScaledVector(df,7);award(c,'FLIP HIT',10);}
         if(!c.ground&&ball.p.y>GH*0.55&&!c.wall)award(c,'GOLPE AÉREO',20);
         // Reconoce una devolución aérea luego de un rebote en el tablero.
