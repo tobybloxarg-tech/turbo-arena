@@ -391,7 +391,7 @@ function makeCar(team,human,role,color,model=0){
   g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   scene.add(g);
   const nameTag=makeNameTag(team);scene.add(nameTag);
-  return {team,human,role,g,fl,shadow,nameTag,playerName:'',model,p:new THREE.Vector3(),v:new THREE.Vector3(),yaw:0,pitch:0,roll:0,wall:null,wallUp:new THREE.Vector3(0,1,0),wallForward:new THREE.Vector3(0,0,1),boost:33,ground:true,jumps:0,jt:0,flip:0,fdx:0,fdz:0,dead:0,color,
+  return {team,human,role,g,fl,shadow,nameTag,playerName:'',model,p:new THREE.Vector3(),v:new THREE.Vector3(),yaw:0,pitch:0,roll:0,wall:null,landingSettle:0,wallUp:new THREE.Vector3(0,1,0),wallForward:new THREE.Vector3(0,0,1),boost:33,ground:true,jumps:0,jt:0,flip:0,fdx:0,fdz:0,dead:0,color,
     in:{x:0,y:0,jump:false,boost:false,drift:false,roll:0},jprev:false,jumpHoldT:0,jumpHoldActive:false,turtle:false,recovering:false,waveDashPending:false,stats:{g:0,s:0,sv:0,d:0,a:0,pts:0,t:0},fAge:99,sp:new THREE.Vector3()};
 }
 function setCarAppearance(c,color,model){
@@ -419,6 +419,25 @@ function carVerticalBounds(c){
   return {floor:Math.max(0.7,-min+0.04),top:max};
 }
 function carFloorY(c){return carVerticalBounds(c).floor;}
+function landCar(c,impactSpeed){
+  const upright=Math.cos(c.pitch)*Math.cos(c.roll);
+  const upsideDown=upright<-0.35;
+  const tip=Math.max(0,1-upright);
+  c.p.y=carFloorY(c);
+  c.landingSettle=upsideDown?0:0.9;
+  c.fAge=99;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.mustyUntil=0;c.waveDashPending=false;
+  const keep=Math.max(0.45,Math.min(0.92,0.94-Math.min(impactSpeed,24)*0.012-tip*0.17));
+  c.v.x*=keep;c.v.z*=keep;
+  c.jumps=1;c.jt=0;c.recovering=false;
+  c.turtle=!!(c.human&&upsideDown);
+  if(c.turtle){c.ground=true;c.v.y=0;}
+  else{
+    const rebound=Math.min(5.5,impactSpeed*(upright>0.72?0.18:0.11));
+    if(impactSpeed>5&&rebound>1.15){c.ground=false;c.v.y=rebound;}
+    else{c.ground=true;c.v.y=0;}
+  }
+  if(impactSpeed>6&&c.human){sfxThud(Math.min(1,impactSpeed/25)*0.6);rumble(70,0.18,Math.min(0.55,impactSpeed/35));}
+}
 function boostSpeedRatio(c){return Math.max(0,Math.min(1,(c.boostCarry||0)/1.35));}
 function spendBoost(c,amount){const before=c.boost;c.boost=Math.max(0,c.boost-amount);if(before>0&&c.boost<=0)c.boostCarry=1.35;}
 function attachWall(c,kind,fromUp){
@@ -502,7 +521,7 @@ function spawnPos(c,i,n){
   const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-10,10]:[-14,0,14];
   c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?76:i===1?68:72));
   if(n===3)c.p.z=s*(i===1?84:62);
-  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.p.y=carFloorY(c);c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.boostCarry=0;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
+  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.landingSettle=0;c.p.y=carFloorY(c);c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.boostCarry=0;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
 }
 function newMatch(){
   cars.forEach(c=>removeCar(c));cars.length=0;
@@ -841,7 +860,7 @@ function stepCar(c,dt){
     const tr=Math.max(2.2,5.2-Math.abs(vf)/14)*(i.drift?1.7:1);
     c.yaw-=i.x*tr*Math.max(-1,Math.min(1,vf/6))*dt;
     c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=carFloorY(c);
-    if(!c.turtle){c.pitch*=Math.exp(-14*dt);c.roll*=Math.exp(-14*dt);}c.flip=0;
+    if(!c.turtle){const settleRate=c.landingSettle>0?3.8:7.5;c.pitch-=Math.atan2(Math.sin(c.pitch),Math.cos(c.pitch))*Math.min(1,settleRate*dt);c.roll-=Math.atan2(Math.sin(c.roll),Math.cos(c.roll))*Math.min(1,settleRate*dt);c.landingSettle=Math.max(0,(c.landingSettle||0)-dt);c.p.y=carFloorY(c);}c.flip=0;
     c.jumps=1;c.jt=0;
     if(jp){c.v.y=11;c.ground=false;c.p.y=carFloorY(c)+0.05;c.jt=0;c.jumpHoldT=0;c.jumpHoldActive=true;c.lastJumpTap=performance.now();if(c.human)sfxWhoosh(350,0.18,0.14);}
   }else{
@@ -901,13 +920,8 @@ function stepCar(c,dt){
         if(c.human)rumble(120,0.24,0.45);
       }else c.waveDashPending=false;
       if(!waveDashStarted){
-        if(c.human&&c.v.y<-6)sfxThud(Math.min(1,-c.v.y/25)*0.6);
-        const upright=Math.cos(c.pitch)*Math.cos(c.roll);
-        if(upright<0.65){const keep=i.drift?0.86:0.70;c.v.x*=keep;c.v.z*=keep;}
-        c.fAge=99;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.mustyUntil=0;if(c.v.y<0)c.v.y=0;c.ground=true;
-        const upsideDown=Math.cos(c.pitch)*Math.cos(c.roll)<-0.35;
-        c.turtle=!!(c.human&&upsideDown);c.recovering=false;
-        if(!c.turtle){c.pitch=Math.round(c.pitch/(2*Math.PI))*2*Math.PI;c.roll=Math.round(c.roll/(2*Math.PI))*2*Math.PI;}c.p.y=carFloorY(c);
+        const impactSpeed=Math.max(0,-c.v.y);
+        landCar(c,impactSpeed);
       }
     }
     const roofLimit=H-carVerticalBounds(c).top-0.04;if(c.p.y>roofLimit){c.p.y=roofLimit;if(c.v.y>0)c.v.y=-Math.max(1.5,c.v.y*0.22);}
@@ -932,7 +946,7 @@ function stepCar(c,dt){
   for(const p of pads){if(p.t>0){p.t-=dt;if(p.t<=0){p.m.visible=true;p.ring.visible=true;p.core.visible=true;}continue;}
     if(Math.abs(p.x-c.p.x)<(p.big?3:2)&&Math.abs(p.z-c.p.z)<(p.big?3:2)&&c.p.y<3){c.boost=Math.min(100,c.boost+(p.big?100:12));p.t=p.big?10:4;p.m.visible=false;p.ring.visible=false;p.core.visible=false;if(c.human){beep(880,0.08,'sine',0.15);setTimeout(()=>beep(1320,0.1,'sine',0.12),60);}}}
   // Swept/fallback floor guard: never allow a car to remain below the arena plane.
-  if(!c.wall&&c.p.y<carFloorY(c)){c.p.y=carFloorY(c);if(c.v.y<0)c.v.y=0;if(!c.ground){c.ground=true;c.jumps=1;c.jt=0;c.waveDashPending=false;c.waveDashT=0;}}
+  if(!c.wall&&c.p.y<carFloorY(c)&&!c.ground)landCar(c,Math.max(0,-c.v.y));
   // mesh
   c.g.position.copy(c.p);carQ(c);c.g.quaternion.copy(quat);
   if(c.shadow){const h=Math.max(0,c.p.y-0.7);c.shadow.position.set(c.p.x,0.075,c.p.z);c.shadow.scale.set(2.4+h*0.09,3.8+h*0.12,1);c.shadow.material.opacity=Math.max(0.06,0.68-h*0.018);}
@@ -1224,7 +1238,7 @@ function resetTraining(){
   const t=TRAINING[cur.training]||TRAINING.free;
   cars.forEach(c=>{if(!c.human)removeCar(c)});
   goalReplayPending=false;replayBuffer=[];replayFrames=[];replayClock=0;
-  const c=human;c.dead=0;c.wall=null;c.wallCool=0;c.g.visible=true;c.v.set(0,0,0);c.pitch=c.roll=0;c.yaw=0;c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumpHoldActive=false;c.jumpHoldT=0;c.boost=100;c.boostCarry=0;c.flip=0;c.cancel=0;c.hf=false;c.fAge=99;c.fT=0;c.fly=0;c.jumps=1;c.jt=0;c.jt2=0;c.aerial=false;c.botFlip=false;c.stuck=false;c.stuckT=0;c.mustyUntil=0;c.flipResetLock=false;c.in.jump=false;c.in.boost=false;c.in.drift=false;c.in.x=c.in.y=c.in.roll=0;
+  const c=human;c.dead=0;c.wall=null;c.wallCool=0;c.g.visible=true;c.v.set(0,0,0);c.pitch=c.roll=0;c.yaw=0;c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.landingSettle=0;c.jumpHoldActive=false;c.jumpHoldT=0;c.boost=100;c.boostCarry=0;c.flip=0;c.cancel=0;c.hf=false;c.fAge=99;c.fT=0;c.fly=0;c.jumps=1;c.jt=0;c.jt2=0;c.aerial=false;c.botFlip=false;c.stuck=false;c.stuckT=0;c.mustyUntil=0;c.flipResetLock=false;c.in.jump=false;c.in.boost=false;c.in.drift=false;c.in.x=c.in.y=c.in.roll=0;
   ball.v.set(0,0,0);ball.lastBackboard=0;ball.pinchAt=0;ball.pinchCar=null;ball.pinchType='';ball.backboardSide=0;ball.pv={x:0,y:0,z:0};lastTouch=null;prevTouch=null;score=[0,0];pads.forEach(p=>{p.t=0;p.m.visible=true;p.ring.visible=true;p.core.visible=true;});
   if(cur.training==='psycho'){
     c.p.set(0,0.7,-L+18);c.yaw=0;
