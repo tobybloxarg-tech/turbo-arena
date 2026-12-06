@@ -1,6 +1,7 @@
 set -e
-mkdir -p android/app/src/main/assets android/app/src/main/java/com/turboarena/game android/app/src/main/res/values
+mkdir -p android/app/src/main/assets android/app/src/main/java/com/turboarena/game android/app/src/main/res/values android/app/src/main/res/mipmap-nodpi
 cp index.html game.js android/app/src/main/assets/
+cp turbo-arena-icon.webp android/app/src/main/res/mipmap-nodpi/ic_launcher.webp
 curl -L https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js -o android/app/src/main/assets/three.module.js
 cd android
 cat > settings.gradle <<'X'
@@ -35,7 +36,7 @@ cat > app/src/main/AndroidManifest.xml <<'X'
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
   <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-  <application android:label="Turbo Arena" android:theme="@style/AppTheme" android:hardwareAccelerated="true">
+  <application android:label="Turbo Arena" android:icon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:hardwareAccelerated="true">
     <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
