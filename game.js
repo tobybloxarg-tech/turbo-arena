@@ -805,47 +805,55 @@ addEventListener('blur',()=>{sid=null;touchStick.x=touchStick.y=0;kn.style.left=
 function hold(id,f){const b=$(id),active=new Set();b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();active.add(e.pointerId);b.setPointerCapture(e.pointerId);f(true);audioInit();});const u=e=>{if(active.delete(e.pointerId))f(active.size>0);};b.addEventListener('pointerup',u);b.addEventListener('pointercancel',u);b.addEventListener('lostpointercapture',u);}
 hold('bj',v=>tb.j=v);hold('bb',v=>tb.b=v);hold('bd',v=>tb.d=v);hold('br',v=>tb.r=v?1:0);
 $('bc').addEventListener('pointerdown',()=>toggleBallCam());
-// ---------- mando (PS4 / PS5 / Xbox, mapeo estándar)
-// X salta, Círculo turbo, Cuadrado derrape, Triángulo cámara, R2 acelera, L2 frena, L1/R1 giro aéreo, Options pausa
-function getPad(){const l=navigator.getGamepads?navigator.getGamepads():[];for(const g of l){if(g&&g.connected)return g;}return null;}
-const dz=v=>Math.abs(v)<0.15?0:v;
-const padPrev={};
-function padEdge(gp,n){const p=!!(gp.buttons[n]&&gp.buttons[n].pressed);const r=p&&!padPrev[n];padPrev[n]=p;return r;}
+// ---------- Mandos: mapeo estándar de PS4/PS5, Xbox y compatibles HID
+// Botón inferior salta, derecho turbo, izquierdo derrape, superior cambia cámara; gatillos aceleran/frenan, bumpers hacen air-roll.
+function getPad(){
+  const pads=navigator.getGamepads?navigator.getGamepads():[];let fallback=null;
+  for(const g of pads){if(!g||!g.connected)continue;if(g.mapping==='standard')return g;if(!fallback)fallback=g;}
+  return fallback;
+}
+const dz=v=>{v=Number(v)||0;return Math.abs(v)<0.16?0:(Math.sign(v)*(Math.abs(v)-0.16)/0.84);};
+const padPrev={};let padCamLast=0;
+function padPressed(gp,n){return !!(gp.buttons[n]&&(gp.buttons[n].pressed||(gp.buttons[n].value||0)>0.55));}
+function padValue(gp,n){const b=gp.buttons[n];return b?Math.max(Number(b.value)||0,b.pressed?1:0):0;}
+function padEdge(gp,n){const p=padPressed(gp,n),key=(typeof gp.index==='number'?gp.index:0)+':'+n,r=p&&!padPrev[key];padPrev[key]=p;return r;}
 function readHuman(){
   const i=human.in;
   let x=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),y=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
   x+=touchStick.x;y+=touchStick.y;
-  const gp=getPad();
-  let gj=false,gb=false,gd=false,gr=0;
+  const gp=getPad();let gj=false,gb=false,gd=false,gr=0;
   if(gp){
-    const bv=n=>gp.buttons[n]?gp.buttons[n].value:0,bp=n=>!!(gp.buttons[n]&&gp.buttons[n].pressed);
-    x+=dz(gp.axes[0]);
+    const axis=n=>dz(gp.axes&&gp.axes[n]);
+    x+=axis(0)+(padPressed(gp,15)?1:0)-(padPressed(gp,14)?1:0);
     const air=!human.ground&&!human.wall;
-    y+=bv(7)-bv(6);              // R2 acelera, L2 frena/marcha atrás
-    if(air)y+=-dz(gp.axes[1]);   // en el aire, el stick controla cabeceo
-    gj=bp(0);gb=bp(1);gd=bp(2);
-    gr=(bp(5)?1:0)-(bp(4)?1:0);  // R1 / L1 giro aéreo
+    y+=padValue(gp,7)-padValue(gp,6)+(padPressed(gp,12)?1:0)-(padPressed(gp,13)?1:0);
+    if(air)y+=-axis(1);
+    gj=padPressed(gp,0);gb=padPressed(gp,1);gd=padPressed(gp,2);
+    gr=(padPressed(gp,5)?1:0)-(padPressed(gp,4)?1:0);
     if(padEdge(gp,3))toggleBallCam();
+    if(padEdge(gp,11))recenterCamera();
     if(padEdge(gp,9)||padEdge(gp,8))togglePause();
-    if(bp(10)){/* R3 reservado */}
-  }
+    // Stick derecho: orbita la cámara, además del control táctil de arrastre.
+    const now=performance.now(),camDt=padCamLast?Math.min(0.04,(now-padCamLast)/1000):0;padCamLast=now;
+    const rx=axis(2),ry=axis(3);if(camDt&&(Math.abs(rx)+Math.abs(ry)>0.16)){camYawOffset+=rx*1.9*camDt;camPitch=Math.max(-0.04,Math.min(1.12,camPitch-ry*1.5*camDt));}
+  }else{padCamLast=0;}
   i.x=Math.max(-1,Math.min(1,x));i.y=Math.max(-1,Math.min(1,y));
   i.jump=!!(keys.Space||tb.j||gj);i.boost=!!(keys.ShiftLeft||keys.ShiftRight||tb.b||gb);i.drift=!!(keys.ControlLeft||keys.ControlRight||tb.d||gd);
-  i.roll=(keys.KeyE?1:0)-(keys.KeyQ?1:0)+tb.r+gr+(gp&&gd&&!human.ground?0:0);
+  i.roll=(keys.KeyE?1:0)-(keys.KeyQ?1:0)+tb.r+gr;
 }
-// navegación del menú con el mando
+// navegación del menú con el mando de juego conectado
 let menuFocus=0,menuPrev={};
 function menuBtns(){return [...document.querySelectorAll('#menu button, #rs button')].filter(b=>b.offsetParent!==null);}
 function menuPad(){
   if(state!=='menu'&&state!=='mapVote'&&state!=='result'&&state!=='paused')return;const gp=getPad();if(!gp)return;
   if(state==='paused'&&(padEdge(gp,9)||padEdge(gp,8))){closePause();return;}
   const e=(k,v)=>{const r=v&&!menuPrev[k];menuPrev[k]=v;return r;};
-  const up=e('u',!!(gp.buttons[12]&&gp.buttons[12].pressed)||gp.axes[1]<-0.6);
-  const dn=e('d',!!(gp.buttons[13]&&gp.buttons[13].pressed)||gp.axes[1]>0.6);
-  const lf=e('l',!!(gp.buttons[14]&&gp.buttons[14].pressed)||gp.axes[0]<-0.6);
-  const rt=e('r',!!(gp.buttons[15]&&gp.buttons[15].pressed)||gp.axes[0]>0.6);
-  const ok=e('x',!!(gp.buttons[0]&&gp.buttons[0].pressed));
-  const bk=e('o',!!(gp.buttons[1]&&gp.buttons[1].pressed));
+  const up=e('u',padPressed(gp,12)||(Number(gp.axes&&gp.axes[1])||0)<-0.58);
+  const dn=e('d',padPressed(gp,13)||(Number(gp.axes&&gp.axes[1])||0)>0.58);
+  const lf=e('l',padPressed(gp,14)||(Number(gp.axes&&gp.axes[0])||0)<-0.58);
+  const rt=e('r',padPressed(gp,15)||(Number(gp.axes&&gp.axes[0])||0)>0.58);
+  const ok=e('x',padPressed(gp,0));
+  const bk=e('o',padPressed(gp,1));
   const l=menuBtns();if(!l.length)return;
   if(menuFocus>=l.length)menuFocus=0;
   if(up||lf)menuFocus=(menuFocus+l.length-1)%l.length;
@@ -856,7 +864,8 @@ function menuPad(){
   else if(bk&&state==='paused'&&!document.querySelector('#menu .panel:not(.hid) .back')){closePause();menuFocus=0;}
   else if(bk){const back=document.querySelector('#menu .panel:not(.hid) .back');if(back){back.click();menuFocus=0;}}
 }
-addEventListener('gamepadconnected',()=>{if(state==='menu')$('res').textContent='Mando conectado: D-pad o stick para moverte, X para elegir, O para volver';});
+addEventListener('gamepadconnected',e=>{padCamLast=0;if(state==='menu')$('res').textContent='Mando conectado: stick/D-pad para moverte, X/A elegir, O/B volver; R3 recentra cámara';});
+addEventListener('gamepaddisconnected',()=>{padCamLast=0;for(const k of Object.keys(padPrev))delete padPrev[k];if(state==='menu'&&!getPad())$('res').textContent='Mando desconectado; podés seguir con controles táctiles.';});
 // ---------- bots
 const DIFF=[
  {n:'Fácil',  thr:0.62,boost:0.25,react:0.30,err:0.30,hor:0.0,jump:0.15,demo:0,   shoot:0,   spd:19,pads:0.4},
