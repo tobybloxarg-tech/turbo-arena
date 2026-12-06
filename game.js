@@ -535,7 +535,7 @@ function stepWallCar(c,dt){
 
 function fwdOf(c,o){o.set(Math.sin(c.yaw)*Math.cos(c.pitch),-Math.sin(c.pitch),Math.cos(c.yaw)*Math.cos(c.pitch));return o;}
 // ---------- state
-let score=[0,0],timeLeft=180,overtime=false,state='menu',stTimer=0,human=null,ballCam=true,muted=false,lastTouch=null;
+let score=[0,0],timeLeft=180,overtime=false,state='menu',stTimer=0,human=null,playerTeam=0,ballCam=true,muted=false,lastTouch=null;
 let confetti=[];
 let goalKmh=0;
 let replayBuffer=[],replayFrames=[],replayClock=0,replayPos=0,goalReplayPending=false,goalTeam=0;
@@ -549,9 +549,11 @@ function spawnPos(c,i,n){
 function newMatch(){
   cars.forEach(c=>removeCar(c));cars.length=0;
   const n=cur.mode||1;
+  // En partidos normales, el equipo del jugador se sortea al arrancar.
+  // LAN mantiene a los dos humanos juntos en el equipo azul.
+  playerTeam=(cur.lan||!cur.mode)?0:Math.floor(Math.random()*2);
   for(let t=0;t<2;t++)for(let i=0;i<n;i++){
-    // LAN: both human players occupy team 0; the two bots are team 1.
-    const isH=lanRole==='client'?t===0&&i===1:t===0&&i===0;
+    const isH=lanRole==='client'?t===0&&i===1:lanRole==='host'?t===0&&i===0:t===playerTeam&&i===0;
     const c=makeCar(t,isH,i,isH?cfg.color:(t===0?0x1e6bff:0xff8a1e),isH?cfg.model:Math.floor(Math.random()*6));
     setCarName(c,isH?playerName:(lanRole==='host'&&t===0&&i===1?'Amigo':'Bot '+(t===0?'Azul ':'Naranja ')+(i+1)));
     if(lanRole==='host'&&t===0&&i===1){c.remote=true;lanRemote=c;}cars.push(c);if(isH)human=c;
@@ -559,7 +561,7 @@ function newMatch(){
   if(!cur.mode){// training: only player
     cars.forEach(c=>{if(!c.human)removeCar(c)});cars.splice(0,cars.length,human);
   }
-  const dl=$('dif');dl.textContent=cur.lan?'LAN 2 vs 2 · dos bots':cur.mode?'Bots: '+DIFF[cur.diff].n:'Entrenamiento';dl.style.color=cur.mode?DIFF_COL[cur.diff]:'#fff';
+  const dl=$('dif');dl.textContent=cur.lan?'LAN 2 vs 2 · dos bots':(cur.mode?'Bots: '+DIFF[cur.diff].n:'Entrenamiento')+' · EQUIPO '+(playerTeam===0?'AZUL':'NARANJA');dl.style.color=cur.mode?DIFF_COL[cur.diff]:'#fff';
   score=[0,0];timeLeft=cur.mode?cur.dur:99999;overtime=false;
   pads.forEach(p=>{p.t=0;p.m.visible=true;p.ring.visible=true;p.core.visible=true;});
   kickoff();
@@ -1227,13 +1229,13 @@ function showResult(title,sub,col,win,label,fn){
 $('rag').addEventListener('click',()=>{audioInit();$('rs').classList.add('hid');if(rsAction)rsAction();});
 $('rmn').addEventListener('click',()=>{$('rs').classList.add('hid');showMenu(tourney&&!tourney.done?'TORNEO en pausa: elegí Continuar torneo':'');});
 function end(){
-  const st=human.stats,win=score[0]>score[1];lastCur=cur;
+  const st=human.stats,win=score[human.team]>score[1-human.team];lastCur=cur;
   let mvp=cars[0];cars.forEach(c=>{if(c.stats.pts>mvp.stats.pts)mvp=c;});
   const nm=c=>c.human?'VOS':(c.team===0?'Bot azul ':'Bot naranja ')+(cars.indexOf(c)+1);
   const board=cars.slice().sort((a,b)=>b.stats.pts-a.stats.pts).map(c=>nm(c)+' · '+c.stats.pts+' pts · G'+c.stats.g+' A'+c.stats.a+' At'+c.stats.sv).join('\n');
   const info='Resultado '+score[0]+' - '+score[1]+(cur.mode?' · Bots: '+DIFF[cur.diff].n:'')+'\nTus puntos: '+st.pts+' · Trucos: '+st.t+' · Demos: '+st.d+(cur.mode?'\nMVP: '+nm(mvp)+'\n'+board:'');
   if(cur.t&&tourney){
-    tourney.gf+=score[0];tourney.ga+=score[1];if(win)tourney.w++;else tourney.l++;
+    tourney.gf+=score[human.team];tourney.ga+=score[1-human.team];if(win)tourney.w++;else tourney.l++;
     tourney.log.push((win?'GANASTE ':'PERDISTE ')+'vs '+TR.names[tourney.r]+' '+score[0]+'-'+score[1]);tourney.r++;
     const lg=tourney.log.join('\n');
     if(tourney.r>=TR.rounds){
