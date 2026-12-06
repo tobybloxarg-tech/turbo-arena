@@ -663,6 +663,7 @@ function landCar(c,impactSpeed){
     if(impactSpeed>5&&rebound>1.15){c.ground=false;c.v.y=rebound;}
     else{c.ground=true;c.v.y=0;}
   }
+  if(effectsOn&&impactSpeed>3)dustBurst(c.p,impactSpeed);
   if(impactSpeed>6&&c.human){sfxThud(Math.min(1,impactSpeed/25)*0.6);rumble(70,0.18,Math.min(0.55,impactSpeed/35));}
 }
 function boostSpeedRatio(c){return Math.max(0,Math.min(1,(c.boostCarry||0)/1.35));}
@@ -1216,7 +1217,7 @@ function stepCar(c,dt){
   // mesh
   c.g.position.copy(c.p);carQ(c);c.g.quaternion.copy(quat);
   if(c.shadow){const h=Math.max(0,c.p.y-0.7);c.shadow.position.set(c.p.x,0.075,c.p.z);c.shadow.scale.set(2.4+h*0.09,3.8+h*0.12,1);c.shadow.material.opacity=Math.max(0.06,0.68-h*0.018);}
-  const speedNow=c.v.length(),isSupersonic=speedNow>=48;if(isSupersonic&&!c.supersonic){award(c,'¡SUPERSÓNICO!',20,'#75f5ff');if(c.human)sfxWhoosh(1650,0.24,0.18);}c.supersonic=isSupersonic;if(isSupersonic){c.supersonicT=(c.supersonicT||0)-dt;if(c.supersonicT<=0){c.supersonicT=0.045;supersonicTrail(c);}}
+  const speedNow=c.v.length(),isSupersonic=speedNow>=48;if(isSupersonic&&!c.supersonic){award(c,'¡SUPERSÓNICO!',20,'#75f5ff');if(effectsOn)sonicBurst(c);if(c.human)sfxWhoosh(1650,0.24,0.18);}c.supersonic=isSupersonic;if(isSupersonic){c.supersonicT=(c.supersonicT||0)-dt;if(c.supersonicT<=0){c.supersonicT=0.045;supersonicTrail(c);}}
   c.fl.visible=accel;if(accel){c.fl.scale.y=0.8+Math.random()*0.6;trail(c);}
 }
 function carBall(c){
@@ -1259,6 +1260,7 @@ function carBall(c){
         c.mustyUntil=0;award(c,'MUSTY FLICK',35,'#ffd36a');if(c.human)sfxWhoosh(1450,0.35,0.24);
       }
       const hitNow=performance.now();
+      if(effectsOn&&sp>10&&hitNow-(c.sparkAt||0)>110){c.sparkAt=hitNow;sparkBurst(ball.p,impactNormal,c.team===0?0x89eaff:0xffc06f,sp>32?9:5);}
       if(c.flickUntil>hitNow&&c.flip>0&&c.flickKind){
         const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw),rx=Math.cos(c.yaw),rz=-Math.sin(c.yaw);
         const forward=c.flickKind==='LATERAL'?2:c.flickKind==='DIAGONAL'?10:14;
@@ -1361,11 +1363,17 @@ function carCar(){
     }
   }
 }
-function demo(v,by){if(!v||!by||v.dead>0||v.respawnShield>0)return;v.dead=3;by.stats.d++;award(by,'DEMOLICIÓN',25,'#ff6a6a');boom(v.p,0xffaa33,70);boom(v.p,0xff3322,30);beep(90,0.4,'sawtooth',0.25);if(v.human||by.human)rumble(450,1,0.7);}
-// partículas, estelas y confeti
+function demo(v,by){if(!v||!by||v.dead>0||v.respawnShield>0)return;v.dead=3;by.stats.d++;award(by,'DEMOLICIÓN',25,'#ff6a6a');if(effectsOn)demoBurst(v.p);else boom(v.p,0xffaa33,24);beep(90,0.4,'sawtooth',0.25);if(v.human||by.human)rumble(450,1,0.7);}
+// Efectos visuales ligeros: comparten un límite de partículas para cuidar Android.
 const parts=[];
-const pGeo=new THREE.BoxGeometry(0.4,0.4,0.4),cGeo=new THREE.PlaneGeometry(0.8,0.5),pMat={};
+const pGeo=new THREE.BoxGeometry(0.4,0.4,0.4),cGeo=new THREE.PlaneGeometry(0.8,0.5),ringGeo=new THREE.TorusGeometry(1,0.075,6,24),pMat={};
 function pm(c){return pMat[c]||(pMat[c]=new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide}));}
+function ringEffect(p,color,scale=2,life=0.65,horizontal=true){if(!effectsOn||parts.length>420)return;const m=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.82,depthWrite:false}));m.position.copy(p);if(horizontal)m.rotation.x=Math.PI/2;m.scale.setScalar(scale);scene.add(m);parts.push({m,v:new THREE.Vector3(),t:life,life,kind:'ring',base:scale});}
+function sparkBurst(p,dir,color,count=7){if(!effectsOn)return;for(let k=0;k<count&&parts.length<440;k++){const m=new THREE.Mesh(pGeo,pm(k%3===0?0xffffff:color));m.position.copy(p);m.scale.setScalar(0.12+Math.random()*0.16);scene.add(m);const v=dir.clone().multiplyScalar(5+Math.random()*10).add(new THREE.Vector3((Math.random()-.5)*18,Math.random()*14,(Math.random()-.5)*18));parts.push({m,v,t:0.22+Math.random()*0.22,kind:'spark'});}}
+function dustBurst(p,speed){if(!effectsOn||parts.length>435)return;const count=Math.min(10,5+Math.floor(speed/5));for(let k=0;k<count&&parts.length<445;k++){const m=new THREE.Mesh(cGeo,new THREE.MeshBasicMaterial({color:k%2?0xd9e5ee:0xffffff,transparent:true,opacity:0.34,depthWrite:false,side:THREE.DoubleSide}));m.position.set(p.x+(Math.random()-.5)*1.5,0.18+Math.random()*.12,p.z+(Math.random()-.5)*1.5);m.rotation.x=-Math.PI/2;m.scale.setScalar(.35+Math.random()*.45);scene.add(m);parts.push({m,v:new THREE.Vector3((Math.random()-.5)*4,.5+Math.random()*1.5,(Math.random()-.5)*4),t:.35+Math.random()*.2,life:.55,kind:'dust',base:.35+Math.random()*.45,mat:m.material});}}
+function sonicBurst(c){const color=c.human?boostColor(c):c.team===0?0x55dfff:0xff7c3b;const p=c.p.clone();p.y=Math.max(.75,p.y);ringEffect(p,color,1.15,.36,true);const rear=p.clone().add(new THREE.Vector3(-Math.sin(c.yaw)*2,1,-Math.cos(c.yaw)*2));ringEffect(rear,0xffffff,.55,.28,false);}
+function demoBurst(p){ringEffect(p,0xffae32,.75,.72,true);ringEffect(p,0xff382e,.5,.55,false);boom(p,0xffaa33,46);boom(p,0xff3322,24);sparkBurst(p,new THREE.Vector3(0,1,0),0xffdb6e,16);}
+function goalBurst(team){const p=new THREE.Vector3(0,2.5,team===0?-L:L),color=team===0?0x35a4ff:0xff8a24;ringEffect(p,color,1.15,.9,false);ringEffect(new THREE.Vector3(0,.4,team===0?-L:L),0xffffff,2,.62,true);boom(p,color,24);}
 function boom(p,col=0xffaa33,n=30){for(let k=0;k<n;k++){if(parts.length>450)return;const m=new THREE.Mesh(pGeo,pm(k%3?col:0xffffff));m.position.copy(p);m.scale.setScalar(0.6+Math.random()*1.6);scene.add(m);parts.push({m,v:new THREE.Vector3((Math.random()-0.5)*34,Math.random()*28,(Math.random()-0.5)*34),t:1.5});}}
 function boostColor(c,secondary=false){const st=BOOST_STYLES[c.human?cfg.boost:0]||BOOST_STYLES[0];return secondary?st.secondary:st.color;}
 function trail(c){if(parts.length>420||Math.random()<0.35)return;const m=new THREE.Mesh(pGeo,pm(Math.random()<0.5?boostColor(c):boostColor(c,true)));m.scale.setScalar(0.5+Math.random()*0.6);m.position.set(0,-0.05,-2.5).applyQuaternion(c.g.quaternion).add(c.p);scene.add(m);parts.push({m,v:c.v.clone().multiplyScalar(0.25).add(new THREE.Vector3((Math.random()-0.5)*2,(Math.random()-0.5)*2,(Math.random()-0.5)*2)),t:0.4,g:0});}
@@ -1379,7 +1387,7 @@ function ballTrail(){
   parts.push({m,v:ball.v.clone().multiplyScalar(-0.06),t:0.17,g:0});
 }
 function confettiBurst(team){const cols=[0xffffff,team?0xff8a1e:0x1e6bff,0xffd024,team?0xffd08a:0x8ab6ff];for(let k=0;k<120;k++){if(parts.length>520)return;const m=new THREE.Mesh(cGeo,pm(cols[k%4]));m.position.set((Math.random()-0.5)*60,22+Math.random()*12,(Math.random()-0.5)*90);scene.add(m);parts.push({m,v:new THREE.Vector3((Math.random()-0.5)*5,-2-Math.random()*3,(Math.random()-0.5)*5),t:4,g:1.5,spin:7});}}
-function stepParts(dt){for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.t-=dt;q.v.y-=(q.g!==undefined?q.g:25)*dt;q.m.position.addScaledVector(q.v,dt);q.m.rotation.x+=dt*(q.spin||5);q.m.rotation.z+=dt*(q.spin||2);if(q.t<=0||q.m.position.y<0){scene.remove(q.m);parts.splice(i,1);}}}
+function stepParts(dt){for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.t-=dt;const progress=Math.max(0,1-q.t/(q.life||q.t||1));if(q.kind==='ring'){q.m.scale.setScalar(q.base*(1+1.35*progress));q.m.material.opacity=Math.max(0,0.82*(1-progress));q.m.rotation.z+=dt*0.35;}else{q.v.y-=(q.g!==undefined?q.g:q.kind==='dust'?2.5:25)*dt;q.m.position.addScaledVector(q.v,dt);q.m.rotation.x+=dt*(q.spin||5);q.m.rotation.z+=dt*(q.spin||2);if(q.kind==='dust'){q.m.scale.setScalar(q.base*(1+1.1*progress));q.mat.opacity=Math.max(0,.34*(1-progress));}}if(q.t<=0||q.m.position.y<0){scene.remove(q.m);if(q.kind==='ring')q.m.material.dispose();if(q.mat)q.mat.dispose();parts.splice(i,1);}}}
 // ---------- vibración del mando
 let lastRumble=0;
 function rumble(ms,strong,weak){
@@ -1446,6 +1454,7 @@ function startGoalReplay(){
 }
 // ---------- flow
 function goal(team){
+  if(effectsOn)goalBurst(team);
   const pinchGoal=ball.pinchAt&&performance.now()-ball.pinchAt<8000&&ball.pinchCar&&ball.pinchCar.team===team;
   if(pinchGoal){award(ball.pinchCar,ball.pinchType+' AL ARCO',100,'#63eaff');ball.pinchAt=0;}
   if(cur.training){state='goal';stTimer=2;goalReplayPending=false;const name=lastTouch&&lastTouch.human?playerName:'Autor desconocido';const speed=Math.round(ball.v.length()*3.6);const text=pinchGoal?'¡'+ball.pinchType+' AL ARCO!':'¡GOL!';$('trinfo').textContent=text+' · Reiniciando la práctica…';msg(text+'\n'+name+'\n'+speed+' km/h');beep(700,0.25,'sine',0.2);return;}
