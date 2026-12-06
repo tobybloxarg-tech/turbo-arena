@@ -19,7 +19,8 @@ function normalizeProgress(raw){
   p.level=Math.min(300,p.level);p.xp=p.level>=300?0:p.xp%100;return p;
 }
 try{progress=normalizeProgress(JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}'));localStorage.setItem(PROFILE_KEY,JSON.stringify(progress));}catch(e){progress=normalizeProgress({});}
-function rewardForLevel(level){if(level>=1&&level<MODEL_NAMES.length)return {type:'auto',id:level,name:MODEL_NAMES[level]};if(level>=MODEL_NAMES.length){const slot=level-MODEL_NAMES.length;const id=Math.floor(slot/2)+1;if(slot%2===0&&id<COLOR_PALETTE.length)return {type:'color',id,name:COLOR_PALETTE[id].name};if(slot%2===1&&id<BOOST_STYLES.length)return {type:'boost',id,name:BOOST_STYLES[id].name};return {type:'prestige',id:level,name:'Distinción nivel '+level};}return null;}
+function colorUnlockLevel(id){if(id<=0)return 0;return id<BOOST_STYLES.length?MODEL_NAMES.length+2*(id-1):MODEL_NAMES.length+2*(BOOST_STYLES.length-1)+(id-BOOST_STYLES.length);}
+function rewardForLevel(level){if(level>=1&&level<MODEL_NAMES.length)return {type:'auto',id:level,name:MODEL_NAMES[level]};if(level>=MODEL_NAMES.length){const slot=level-MODEL_NAMES.length;if(slot<2*(BOOST_STYLES.length-1)){const id=Math.floor(slot/2)+1;return slot%2===0?{type:'color',id,name:COLOR_PALETTE[id].name}:{type:'boost',id,name:BOOST_STYLES[id].name};}const id=BOOST_STYLES.length+slot-2*(BOOST_STYLES.length-1);if(id<COLOR_PALETTE.length)return {type:'color',id,name:COLOR_PALETTE[id].name};}return null;}
 function saveProgress(){try{localStorage.setItem(PROFILE_KEY,JSON.stringify(progress));}catch(e){}updateProfileUI();syncGarageButtons();}
 function progressName(){return (typeof playerName==='string'&&playerName.trim()?playerName.trim():'Tobi').slice(0,18);}
 function updateProfileUI(){
@@ -45,7 +46,7 @@ let selectedMap='stadium';try{const sm=localStorage.getItem('ta-map');if(MAPS.so
 let pendingMatch=null,voteCandidates=[],botBallots=[],botVotesShown=0,botVoteQueue=[],voteLocalBallot=null,voteRemoteBallot=null,voteHostBallot=null,voteIsClient=false,voteElapsed=0,voteDuration=10,voteActive=false;
 let gameVolume=0.7,effectsVolume=0.8;
 try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects');if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));}catch(e){}
-try{const m=Number(localStorage.getItem('ta-car-model')),c=Number(localStorage.getItem('ta-car-color'));cfg.model=progress.unlockedModels.includes(m)?m:0;cfg.color=progress.unlockedColors.includes(c)?c:COLOR_PALETTE[0].hex;const b=Number(localStorage.getItem('ta-boost-style'));cfg.boost=progress.unlockedBoosts.includes(b)?b:0;}catch(e){cfg.model=0;cfg.color=COLOR_PALETTE[0].hex;cfg.boost=0;}
+try{const m=Number(localStorage.getItem('ta-car-model')),c=Number(localStorage.getItem('ta-car-color'));cfg.model=progress.unlockedModels.includes(m)?m:0;cfg.color=progress.unlockedColors.some(id=>COLOR_PALETTE[id].hex===c)?c:COLOR_PALETTE[0].hex;const b=Number(localStorage.getItem('ta-boost-style'));cfg.boost=progress.unlockedBoosts.includes(b)?b:0;}catch(e){cfg.model=0;cfg.color=COLOR_PALETTE[0].hex;cfg.boost=0;}
 let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,fieldCanvas=null,fieldTexture=null,stadiumGroup=null,mapDressings={},playerName='Tobi';
 let lanRole=null,lanRemote=null,lanGameStarted=false,lanNetTimer=0,lanSnapshotTimer=0,lanInputAge=1,lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0},lanClientTargets=null;
 let cur={mode:3,diff:1,dur:180};
@@ -80,7 +81,7 @@ document.querySelectorAll('#garageTabs [data-gtab]').forEach(b=>b.addEventListen
 $('gmd').replaceChildren(...MODEL_NAMES.map((name,id)=>{const b=document.createElement('button');b.type='button';b.className='opt garage-car'+(id===0?' on':'');b.dataset.v=String(id);const icon=document.createElement('span');icon.className='car-icon';icon.textContent=MODEL_ICONS[id]||'▰';const label=document.createElement('span');label.textContent=name;b.append(icon,label);return b;}));
 function syncGarageButtons(){
   document.querySelectorAll('#gmd .opt').forEach(b=>{const id=Number(b.dataset.v),unlocked=progress.unlockedModels.includes(id),required=id===0?0:id; b.classList.toggle('on',id===cfg.model);b.classList.toggle('locked',!unlocked);b.disabled=!unlocked;let lock=b.querySelector('.unlock-note');if(!lock){lock=document.createElement('small');lock.className='unlock-note';b.appendChild(lock);}lock.textContent=unlocked?'DESBLOQUEADO':'🔒 NIVEL '+required;});
-  const colors=$('gc');if(colors){colors.replaceChildren();COLOR_PALETTE.forEach((c,id)=>{const b=document.createElement('button');b.type='button';b.className='opt color-choice'+(cfg.color===c.hex?' on':'')+(progress.unlockedColors.includes(id)?'':' locked');b.dataset.color=String(c.hex);b.title=c.name;b.setAttribute('aria-label',c.name);b.style.setProperty('--swatch','#'+c.hex.toString(16).padStart(6,'0'));const name=document.createElement('span');name.textContent=c.name.toUpperCase();const lock=document.createElement('small');lock.className='unlock-note';lock.textContent=progress.unlockedColors.includes(id)?'DESBLOQUEADO':'🔒 NIVEL '+(id===0?0:MODEL_NAMES.length+2*(id-1));b.append(name,lock);b.disabled=!progress.unlockedColors.includes(id);b.addEventListener('click',()=>{if(b.disabled)return;cfg.color=c.hex;try{localStorage.setItem('ta-car-color',String(cfg.color));}catch(e){}syncGarageButtons();if(state!=='paused')buildShow();});colors.appendChild(b);});}
+  const colors=$('gc');if(colors){colors.replaceChildren();COLOR_PALETTE.forEach((c,id)=>{const b=document.createElement('button');b.type='button';b.className='opt color-choice'+(cfg.color===c.hex?' on':'')+(progress.unlockedColors.includes(id)?'':' locked');b.dataset.color=String(c.hex);b.title=c.name;b.setAttribute('aria-label',c.name);b.style.setProperty('--swatch','#'+c.hex.toString(16).padStart(6,'0'));const name=document.createElement('span');name.textContent=c.name.toUpperCase();const lock=document.createElement('small');lock.className='unlock-note';lock.textContent=progress.unlockedColors.includes(id)?'DESBLOQUEADO':'🔒 NIVEL '+colorUnlockLevel(id);b.append(name,lock);b.disabled=!progress.unlockedColors.includes(id);b.addEventListener('click',()=>{if(b.disabled)return;cfg.color=c.hex;try{localStorage.setItem('ta-car-color',String(cfg.color));}catch(e){}syncGarageButtons();if(state!=='paused')buildShow();});colors.appendChild(b);});}
   const boostBox=$('boostChoices');if(boostBox){boostBox.replaceChildren();BOOST_STYLES.forEach((style,id)=>{const b=document.createElement('button');b.type='button';b.className='opt boost-choice'+(cfg.boost===id?' on':'')+(progress.unlockedBoosts.includes(id)?'':' locked');b.disabled=!progress.unlockedBoosts.includes(id);b.dataset.boost=String(id);const swatch=document.createElement('i');swatch.style.setProperty('--boost-color','#'+style.color.toString(16).padStart(6,'0'));const name=document.createElement('span');name.textContent=style.name;const lock=document.createElement('small');lock.className='unlock-note';lock.textContent=progress.unlockedBoosts.includes(id)?'DESBLOQUEADO':'🔒 NIVEL '+(MODEL_NAMES.length+2*id-1);b.append(swatch,name,lock);b.addEventListener('click',()=>{if(b.disabled)return;cfg.boost=id;try{localStorage.setItem('ta-boost-style',String(id));}catch(e){}syncGarageButtons();if(state!=='paused')buildShow();});boostBox.appendChild(b);});}
 }
 $('gmd').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b||b.disabled)return;const id=Number(b.dataset.v);if(!progress.unlockedModels.includes(id))return;cfg.model=id;try{localStorage.setItem('ta-car-model',String(id));}catch(e){}syncGarageButtons();if(state!=='paused')buildShow();});
@@ -874,7 +875,7 @@ function botAI(c,dt){
     const tt=o=>Math.hypot(ball.p.x-o.p.x,ball.p.z-o.p.z)/d.spd+((o.p.z-ball.p.z)*dir>3?1.2:0);
     let rank=0;const mt=tt(c);
     for(const m of cars){if(m!==c&&m.team===c.team&&m.dead<=0&&tt(m)<mt)rank++;}
-    if(persona.role==='striker'||persona.role==='tryhard')rank=Math.max(0,rank-1);if(persona.role==='keeper'&&!danger)rank=Math.max(1,rank);
+    if(persona.role==='striker'||persona.role==='tryhard')rank=Math.max(0,rank-1);
     // Detecta un tiro que cruza el área y calcula el punto de bloqueo antes del arco.
     let danger=false,threat=null,saveQ=null;
     for(const q of ballPath){
@@ -883,6 +884,7 @@ function botAI(c,dt){
         if(!saveQ||q.t<saveQ.t)saveQ=q;
       }
     }
+    if(persona.role==='keeper'&&!danger)rank=Math.max(1,rank);
     c.rank=rank;c.tBoost=false;c.attack=false;c.demo=false;c.saveMode=false;c.saveQ=null;
     const nowMs=performance.now();
     if(c.demoTarget&&(c.demoTarget.dead>0||c.demoTarget.team===c.team||nowMs>(c.demoUntil||0)||Math.hypot(c.demoTarget.p.x-c.p.x,c.demoTarget.p.z-c.p.z)>48))c.demoTarget=null;
