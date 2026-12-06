@@ -53,7 +53,7 @@ try{const m=Number(localStorage.getItem('ta-car-model')),c=Number(localStorage.g
 let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,fieldCanvas=null,fieldTexture=null,stadiumGroup=null,mapDressings={},playerName='Tobi';
 let lanRole=null,lanRemote=null,lanGameStarted=false,lanNetTimer=0,lanSnapshotTimer=0,lanInputAge=1,lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0},lanClientTargets=null;
 let cur={mode:3,diff:1,dur:180};
-let tourney=null;const TR={rounds:4,diffs:[0,1,2,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
+let tourney=null;const TR={rounds:4,diffs:[3,3,3,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
 function opt(id,f){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.remove('on'));b.classList.add('on');f(Number(b.dataset.v));});}
 opt('gt',v=>cfg.dur=v);
 try{playerName=(localStorage.getItem('ta-player-name')||'Tobi').trim().slice(0,18)||'Tobi';}catch(e){}
@@ -1520,7 +1520,8 @@ function completeMatch(){
     if(tourney.r>=TR.rounds){
       const w=tourney.w;const res=w>=3?'¡CAMPEÓN DEL TORNEO!':w===2?'FINALISTA DEL TORNEO':'ELIMINADO DEL TORNEO';
       tourney.done=true;const champ=w>=3;
-      showResult(res,(w*3)+' puntos\n'+lg+levelSummary,champ?'#ffd24a':'#ff6a6a',champ,'NUEVO TORNEO',()=>{tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();});return;
+      let tournamentBonus='';if(champ&&!tourney.bonusAwarded){const bonus=awardXP(500);tourney.bonusAwarded=true;if(bonus)tournamentBonus='\n+500 XP · BONO POR GANAR EL TORNEO'+describeRewards(bonus);}
+      showResult(res,(w*3)+' puntos\n'+lg+levelSummary+tournamentBonus,champ?'#ffd24a':'#ff6a6a',champ,'NUEVO TORNEO',()=>{tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();});return;
     }
     showResult(win?'¡GANASTE!':'PERDISTE',info+'\nTORNEO · '+(tourney.w*3)+' pts · siguiente: '+TR.names[tourney.r],win?'#4aff8a':'#ff6a6a',win,'SIGUIENTE PARTIDO',()=>playRound());return;
   }
@@ -1585,7 +1586,7 @@ function resetTraining(){
 }
 let xpAwarded=false;
 function startGame(m){
-  if(m.mode&& !m.training)m.diff=chooseDifficulty(m);xpAwarded=false;
+  if(m.mode&&!m.training)m.diff=m.t?3:chooseDifficulty(m);xpAwarded=false;
   $('demoStatus').classList.add('hid');$('demoStatus').classList.remove('shield');$('rs').classList.add('hid');cur=m;if(!m.t)tourney=null;if(showCar){removeCar(showCar);showCar=null;}
   camera.clearViewOffset();window.__menu=false;
   $('menu').classList.add('hid');$('hud').classList.remove('hid');setChatOpen(false);setStatsOpen(false);$('chatToggle').classList.remove('hid');$('statsToggle').classList.remove('hid');
