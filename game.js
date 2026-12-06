@@ -2,10 +2,13 @@ import * as THREE from './three.module.js';
 const $=id=>document.getElementById(id);
 const W=70,L=110,H=34,GW=20,GH=13,GD=16,BR=2,G=30;
 const cfg={diff:1,dur:180,color:0x1e6bff,model:0};
+const MAPS=[{id:'stadium',name:'ESTADIO NORMAL'},{id:'beach',name:'PLAYA'},{id:'house',name:'ADENTRO DE UNA CASA'},{id:'table',name:'EN UNA MESA DE CASA'}];
+let selectedMap='stadium';try{const sm=localStorage.getItem('ta-map');if(MAPS.some(m=>m.id===sm))selectedMap=sm;}catch(e){}
+let pendingMatch=null,voteCandidates=[],botBallots=[],botVotesShown=0,botVoteQueue=[],voteLocalBallot=null,voteRemoteBallot=null,voteHostBallot=null,voteIsClient=false,voteElapsed=0,voteDuration=10,voteActive=false;
 let gameVolume=0.7,effectsVolume=0.8;
 try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects');if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));}catch(e){}
 try{const m=localStorage.getItem('ta-car-model'),c=localStorage.getItem('ta-car-color');if(m!==null)cfg.model=Math.max(0,Math.min(9,Number(m)||0));if(c!==null&&Number.isFinite(Number(c)))cfg.color=Number(c);}catch(e){}
-let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,playerName='Jugador';
+let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,fieldCanvas=null,fieldTexture=null,stadiumGroup=null,mapDressings={},playerName='Jugador';
 let lanRole=null,lanRemote=null,lanGameStarted=false,lanNetTimer=0,lanSnapshotTimer=0,lanInputAge=1,lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0},lanClientTargets=null;
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[0,1,2,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
@@ -39,15 +42,62 @@ document.querySelectorAll('#garageTabs [data-gtab]').forEach(b=>b.addEventListen
 function syncGarageButtons(){document.querySelectorAll('#gmd .opt').forEach(b=>b.classList.toggle('on',Number(b.dataset.v)===cfg.model));document.querySelectorAll('#gc .opt').forEach(b=>b.classList.toggle('on',Number(b.dataset.v)===cfg.color));}
 opt('gc',v=>{cfg.color=v;try{localStorage.setItem('ta-car-color',String(v));}catch(e){}if(state!=='paused')buildShow();});
 opt('gmd',v=>{cfg.model=v;try{localStorage.setItem('ta-car-model',String(v));}catch(e){}if(state!=='paused')buildShow();});
-function panel(id){['pm','pp','pt','pg','po','pausePanel','lanPanel'].forEach(p=>$(p).classList.toggle('hid',p!==id));}
+function panel(id){['pm','pp','pt','pg','po','pausePanel','lanPanel','mapPanel','votePanel'].forEach(p=>$(p).classList.toggle('hid',p!==id));}
+function updateMapButtons(){document.querySelectorAll('#mapChoices [data-map]').forEach(b=>b.classList.toggle('on',b.dataset.map===selectedMap));const m=MAPS.find(x=>x.id===selectedMap)||MAPS[0];const e=$('mapSelected');if(e)e.textContent='Mapa elegido: '+m.name;}
+function setArenaMap(id){if(!MAPS.some(m=>m.id===id))id='stadium';selectedMap=id;try{localStorage.setItem('ta-map',id);}catch(e){}applyArenaMap(id);updateMapButtons();}
+$('mapChoices').addEventListener('click',e=>{const b=e.target.closest('[data-map]');if(b)setArenaMap(b.dataset.map);});
+$('mapOpen').addEventListener('click',()=>{panel('mapPanel');updateMapButtons();});
+document.querySelectorAll('#mapPanel .back').forEach(b=>b.addEventListener('click',()=>panel('pp')));
+function shuffledMaps(){const a=MAPS.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a.slice(0,3);}
+function renderMapVote(){
+  const box=$('voteChoices');box.replaceChildren();
+  const counts=Object.fromEntries(voteCandidates.map(m=>[m.id,0]));
+  for(let i=0;i<botVotesShown;i++)if(counts[botBallots[i]]!==undefined)counts[botBallots[i]]++;
+  const ballots=voteIsClient?[voteHostBallot,voteLocalBallot]:[voteLocalBallot,voteRemoteBallot];
+  for(const b of ballots)if(counts[b]!==undefined)counts[b]++;
+  for(const m of voteCandidates){const b=document.createElement('button');b.className='opt map-choice vote-choice'+((voteLocalBallot===m.id)?' on':'');b.dataset.vote=m.id;
+    const icon=document.createElement('span');icon.className='map-icon '+(m.id==='beach'?'beach-icon':m.id==='house'?'house-icon':m.id==='table'?'table-icon':'stadium-icon');icon.textContent=m.id==='beach'?'☀':m.id==='house'?'⌂':m.id==='table'?'▤':'⚽';
+    const title=document.createElement('span');title.textContent=m.name;
+    const tally=document.createElement('strong');tally.className='vote-count';tally.textContent=counts[m.id]+' '+(counts[m.id]===1?'VOTO':'VOTOS');
+    b.append(icon,title,tally);box.appendChild(b);
+  }
+  const t=$('voteTimer');if(t)t.textContent=voteElapsed>=voteDuration?'ESPERANDO AL ANFITRIÓN…':'VOTÁ · '+Math.max(0,Math.ceil(voteDuration-voteElapsed))+'s';
+}
+function broadcastMapVote(){if(lanRole==='host'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'mapVoteState',host:voteLocalBallot,shown:botVotesShown}));}
+function chooseVote(id){if(!voteActive||!voteCandidates.some(m=>m.id===id)||voteElapsed>=voteDuration)return;voteLocalBallot=id;renderMapVote();if(lanRole==='client'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'mapVote',map:id}));if(lanRole==='host')broadcastMapVote();}
+$('voteChoices').addEventListener('click',e=>{const b=e.target.closest('[data-vote]');if(b)chooseVote(b.dataset.vote);});
+function beginMapVote(match,opts={}){
+  pendingMatch=match;voteCandidates=opts.data&&Array.isArray(opts.data.maps)?opts.data.maps.filter(x=>MAPS.some(m=>m.id===x.id)):shuffledMaps();
+  if(voteCandidates.length!==3)voteCandidates=shuffledMaps();
+  voteIsClient=!!opts.client;voteLocalBallot=null;voteRemoteBallot=null;voteHostBallot=null;botVotesShown=0;voteElapsed=0;voteDuration=10;voteActive=true;
+  if(opts.data&&Array.isArray(opts.data.bots))botBallots=opts.data.bots.filter(x=>voteCandidates.some(m=>m.id===x));
+  else{const n=match.lan?2:Math.max(1,(match.mode||1)*2-1);botBallots=Array.from({length:n},()=>voteCandidates[Math.floor(Math.random()*voteCandidates.length)].id);}
+  botVoteQueue=botBallots.map((id,i)=>({id,at:0.7+Math.random()*7.8,index:i})).sort((a,b)=>a.at-b.at);
+  if(opts.client&&opts.data){voteHostBallot=null;}
+  $('voteMatchType').textContent=match.lan?'PARTIDA LAN · 2 VS 2':match.t?'TORNEO · PARTIDO '+(tourney?tourney.r+1:1):match.comp?'COMPETITIVO':'PARTIDO VS BOTS';
+  renderMapVote();panel('votePanel');$('menu').classList.remove('hid');$('hud').classList.add('hid');$('res').textContent='';state='mapVote';window.__menu=true;menuOffset();
+  if(opts.host&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'mapVoteStart',maps:voteCandidates.map(m=>({id:m.id,name:m.name})),bots:botBallots}));
+}
+function finishMapVote(){
+  if(!voteActive||!pendingMatch)return;voteActive=false;
+  const counts=Object.fromEntries(voteCandidates.map(m=>[m.id,0]));
+  for(const id of botBallots)if(counts[id]!==undefined)counts[id]++;
+  for(const id of [voteLocalBallot,voteRemoteBallot])if(counts[id]!==undefined)counts[id]++;
+  const max=Math.max(...Object.values(counts)),winners=voteCandidates.filter(m=>counts[m.id]===max);
+  const winner=winners[Math.floor(Math.random()*winners.length)];const match=pendingMatch;pendingMatch=null;
+  setArenaMap(winner.id);$('menu').classList.add('hid');
+  if(match.lan&&lanRole==='host'){lanGameStarted=false;startLanMatch('host');}
+  else startGame(match);
+}
+
 $('trainingMenu').addEventListener('click',()=>panel('pt'));
 $('pt').addEventListener('click',e=>{const b=e.target.closest('button[data-train]');if(b){audioInit();startGame({mode:0,dur:99999,training:b.dataset.train});}});
 $('nj').addEventListener('click',()=>panel('pp'));$('ng').addEventListener('click',()=>panel('pg'));$('no').addEventListener('click',()=>panel('po'));
-document.querySelectorAll('.back').forEach(b=>b.addEventListener('click',()=>{if(b.closest('#lanPanel')){if(window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;lanRemote=null;}panel(state==='paused'?'pausePanel':'pm');}));
+document.querySelectorAll('.back').forEach(b=>b.addEventListener('click',()=>{if(b.closest('#mapPanel')){panel('pp');return;}if(b.closest('#lanPanel')){if(window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;lanRemote=null;}panel(state==='paused'?'pausePanel':'pm');}));
 $('pp').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;audioInit();
-  const m=b.dataset.m;if(m==='lan'){panel('lanPanel');$('lanCancel').classList.add('hid');refreshLanRooms();return;}if(m==='t'){tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();}else if(m==='c')startGame({mode:3,dur:300,comp:true});else startGame({mode:Number(m),dur:cfg.dur});});
+  const m=b.dataset.m;if(m==='lan'){panel('lanPanel');$('lanCancel').classList.add('hid');refreshLanRooms();return;}if(m==='t'){tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();}else if(m==='c')beginMapVote({mode:3,dur:300,comp:true});else beginMapVote({mode:Number(m),dur:cfg.dur});});
 $('nt').addEventListener('click',()=>{audioInit();if(tourney)playRound();});
-function playRound(){startGame({mode:2,diff:TR.diffs[tourney.r],dur:TR.dur,t:true});}
+function playRound(){beginMapVote({mode:2,diff:TR.diffs[tourney.r],dur:TR.dur,t:true});}
 function refreshLanRooms(){
   $('lanLobby').classList.add('hid');$('lanActions').classList.remove('hid');$('lanHostSlot').textContent='VOS';$('lanGuestSlot').textContent='ESPERANDO AMIGO…';
   $('lanRooms').replaceChildren();$('lanStatus').textContent='Buscando partidas en la red Wi‑Fi…';
@@ -70,8 +120,9 @@ $('lanRooms').addEventListener('click',e=>{const b=e.target.closest('.lan-room')
 $('lanCancel').addEventListener('click',()=>{if(window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;showMenu('');});
 function startLanMatch(role,startInfo=null){
   if(lanGameStarted)return;lanRole=role;lanGameStarted=true;lanNetTimer=0;lanSnapshotTimer=0;lanClientTargets=null;lanInputAge=1;lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0};
+  if(role==='client'&&startInfo&&startInfo.map)setArenaMap(startInfo.map);
   startGame({mode:2,dur:300,lan:true});
-  if(role==='host'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'start',name:playerName||'Anfitrión',color:cfg.color,model:cfg.model}));
+  if(role==='host'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'start',name:playerName||'Anfitrión',color:cfg.color,model:cfg.model,map:selectedMap}));
   if(role==='client'&&startInfo){const hostCar=cars.find(c=>c.team===0&&c!==human);if(hostCar){setCarName(hostCar,startInfo.name||'Anfitrión');setCarAppearance(hostCar,startInfo.color,startInfo.model);}}
 }
 window.onLanEvent=raw=>{
@@ -79,9 +130,12 @@ window.onLanEvent=raw=>{
   if(d.type==='rooms'){if(state==='menu'&&$('lanPanel')&&!$('lanPanel').classList.contains('hid'))showLanRooms(d.rooms||[]);return;}
   if(d.type==='hostReady'){lanRole='host';$('lanRooms').replaceChildren();$('lanLobby').classList.remove('hid');$('lanActions').classList.add('hid');$('lanStatus').textContent='Partida LAN creada. Esperando a que se una tu amigo…';return;}
   if(d.type==='connected'){lanRole='client';$('lanLobby').classList.remove('hid');$('lanActions').classList.add('hid');$('lanHostSlot').textContent='ANFITRIÓN';$('lanGuestSlot').textContent='VOS — CONECTADO';$('lanStatus').textContent='Conectado. Esperando a que el anfitrión inicie la partida…';return;}
-  if(d.type==='peerJoined'){if(lanRole==='host'&&!lanGameStarted){$('lanStatus').textContent='¡Tu amigo se unió! Iniciando 2 vs 2…';startLanMatch('host');}return;}
+  if(d.type==='peerJoined'){if(lanRole==='host'&&!lanGameStarted){$('lanStatus').textContent='¡Tu amigo se unió! Voten el mapa…';beginMapVote({mode:2,dur:300,lan:true},{host:true});}return;}
   if(d.type==='message'){
     const m=d.data||{};
+    if(m.type==='mapVoteStart'&&lanRole==='client'){beginMapVote({mode:2,dur:300,lan:true},{client:true,data:m});return;}
+    if(m.type==='mapVote'&&lanRole==='host'&&voteActive){voteRemoteBallot=voteCandidates.some(x=>x.id===m.map)?m.map:null;renderMapVote();broadcastMapVote();return;}
+    if(m.type==='mapVoteState'&&lanRole==='client'&&voteActive){voteHostBallot=m.host||null;botVotesShown=Math.min(botBallots.length,m.shown|0);renderMapVote();return;}
     if(m.type==='start'&&lanRole==='client'){startLanMatch('client',m);return;}
     if(m.type==='input'&&lanRole==='host'){
       if(lanRemote){if(m.name)setCarName(lanRemote,m.name);if(m.color!==undefined&&m.model!==undefined)setCarAppearance(lanRemote,m.color,m.model);}
@@ -162,23 +216,20 @@ function applyGraphics(){
   try{localStorage.setItem('ta-gfx',graphicsMode);localStorage.setItem('ta-shadow',shadowMode);localStorage.setItem('ta-fx',effectsOn?'1':'0');}catch(e){}
 }
 function updatePerfVisibility(){const e=$('perf');if(e)e.classList.toggle('hid',!showPerf);}
-// field texture
+// Textura de cancha intercambiable: césped, arena o madera, con marcas de juego.
+function drawFieldTexture(mapId){
+  if(!fieldCanvas)return;const g=fieldCanvas.getContext('2d'),pal=mapId==='beach'?['#d7bd78','#dfc887']:mapId==='house'?['#79513a','#865c43']:mapId==='table'?['#9a6036','#ad7041']:['#14633a','#167040'];
+  g.fillStyle=pal[0];g.fillRect(0,0,512,700);
+  for(let i=0;i<20;i++){g.fillStyle=pal[i%2];g.fillRect(0,i*35,512,35);}
+  if(mapId==='beach'){g.fillStyle='rgba(255,240,185,.13)';for(let i=0;i<85;i++){const x=(i*83)%512,y=(i*137)%700;g.fillRect(x,y,1.3,1.3);}}
+  if(mapId==='house'||mapId==='table'){g.strokeStyle=mapId==='table'?'rgba(74,35,18,.24)':'rgba(49,29,20,.22)';g.lineWidth=2;for(let y=10;y<700;y+=46){g.beginPath();g.moveTo(0,y);g.lineTo(512,y);g.stroke();}for(let x=80;x<512;x+=150){g.beginPath();g.moveTo(x,0);g.lineTo(x,700);g.stroke();}}
+  const line=mapId==='beach'?'rgba(255,255,255,.82)':'rgba(255,255,255,.78)';g.strokeStyle=line;g.lineWidth=5;g.strokeRect(6,6,500,688);g.beginPath();g.moveTo(6,350);g.lineTo(506,350);g.stroke();g.beginPath();g.arc(256,350,70,0,7);g.stroke();g.strokeRect(150,6,212,70);g.strokeRect(150,624,212,70);g.strokeRect(190,6,132,34);g.strokeRect(190,660,132,34);g.beginPath();g.arc(256,76,42,0,Math.PI);g.stroke();g.beginPath();g.arc(256,624,42,Math.PI,2*Math.PI);g.stroke();g.fillStyle=line;for(const [x,y] of [[256,105],[256,595],[256,350]]){g.beginPath();g.arc(x,y,4,0,Math.PI*2);g.fill();}
+  fieldTexture.needsUpdate=true;
+}
 (function(){
-  const c=document.createElement('canvas');c.width=512;c.height=700;const g=c.getContext('2d');
-  g.fillStyle='#14633a';g.fillRect(0,0,512,700);
-  for(let i=0;i<20;i++){g.fillStyle=i%2?'#167040':'#14633a';g.fillRect(0,i*35,512,35);}
-  // Franjas finas de césped y marcas de cancha en alto contraste suave.
-  g.fillStyle='rgba(155,226,159,0.055)';for(let y=8;y<700;y+=35)g.fillRect(0,y,512,3);
-  g.strokeStyle='#ffffffcc';g.lineWidth=5;g.strokeRect(6,6,500,688);
-  g.beginPath();g.moveTo(6,350);g.lineTo(506,350);g.stroke();
-  g.beginPath();g.arc(256,350,70,0,7);g.stroke();
-  g.strokeRect(150,6,212,70);g.strokeRect(150,624,212,70);
-  g.strokeRect(190,6,132,34);g.strokeRect(190,660,132,34);
-  g.beginPath();g.arc(256,76,42,0,Math.PI);g.stroke();g.beginPath();g.arc(256,624,42,Math.PI,2*Math.PI);g.stroke();
-  g.fillStyle='#ffffffcc';for(const [x,y] of [[256,105],[256,595],[256,350]]){g.beginPath();g.arc(x,y,4,0,Math.PI*2);g.fill();}
-  const t=new THREE.CanvasTexture(c);
-  const f=new THREE.Mesh(new THREE.PlaneGeometry(W*2,L*2),new THREE.MeshPhongMaterial({map:t,shininess:7,specular:0x21452b}));
-  f.rotation.x=-Math.PI/2;f.receiveShadow=true;fieldMesh=f;scene.add(f);
+  fieldCanvas=document.createElement('canvas');fieldCanvas.width=512;fieldCanvas.height=700;fieldTexture=new THREE.CanvasTexture(fieldCanvas);
+  const f=new THREE.Mesh(new THREE.PlaneGeometry(W*2,L*2),new THREE.MeshPhongMaterial({map:fieldTexture,shininess:7,specular:0x21452b}));
+  f.rotation.x=-Math.PI/2;f.receiveShadow=true;fieldMesh=f;scene.add(f);drawFieldTexture(selectedMap);
 })();
 // walls
 function wall(w,h,x,y,z,ry,col,op){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,side:THREE.DoubleSide}));m.position.set(x,y,z);m.rotation.y=ry;scene.add(m);return m;}
@@ -213,6 +264,7 @@ for(const s of[-1,1]){
 const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W*2,H,L*2)),new THREE.LineBasicMaterial({color:0x66aaff}));edge.position.y=H/2;scene.add(edge);
 
 // ---------- estadio: tribunas, público, torres de luz, anillo y cartelería
+stadiumGroup=new THREE.Group();
 (function(){
   const stand=new THREE.MeshLambertMaterial({color:0x1a2447});
   const crowdGeo=new THREE.BoxGeometry(1.1,1.6,1.1);
@@ -221,7 +273,7 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
     for(let r=0;r<7;r++){
       const h=1.2+r*1.5;
       const step=new THREE.Mesh(new THREE.BoxGeometry(alongX?len:2.2,h,alongX?2.2:len),stand);
-      step.position.set(alongX?cx:cx+out*(r*2.2+3),h/2,alongX?cz+out*(r*2.2+3):cz);scene.add(step);
+      step.position.set(alongX?cx:cx+out*(r*2.2+3),h/2,alongX?cz+out*(r*2.2+3):cz);stadiumGroup.add(step);
       for(let k=-len/2+1;k<len/2;k+=1.6){
         seats.push(alongX?[cx+k,h+0.8,cz+out*(r*2.2+3)]:[cx+out*(r*2.2+3),h+0.8,cz+k]);
       }
@@ -233,35 +285,35 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
   const m=new THREE.Matrix4(),col=new THREE.Color();
   const pal=[0x1e6bff,0xff8a1e,0xffffff,0xffd024,0xdd2255,0x22cc55];
   seats.forEach((p,i)=>{m.makeTranslation(p[0],p[1],p[2]);crowd.setMatrixAt(i,m);col.setHex(pal[(i*7+(i>>3))%pal.length]);crowd.setColorAt(i,col);});
-  crowd.instanceMatrix.needsUpdate=true;if(crowd.instanceColor)crowd.instanceColor.needsUpdate=true;scene.add(crowd);
+  crowd.instanceMatrix.needsUpdate=true;if(crowd.instanceColor)crowd.instanceColor.needsUpdate=true;stadiumGroup.add(crowd);
   // torres de luz en las 4 esquinas
   for(const sx of[-1,1])for(const sz of[-1,1]){
-    const t=new THREE.Mesh(new THREE.CylinderGeometry(0.7,1,54,8),new THREE.MeshLambertMaterial({color:0x333a55}));t.position.set(sx*(W+30),27,sz*(L+26));scene.add(t);
-    const lamp=new THREE.Mesh(new THREE.BoxGeometry(9,3,1),new THREE.MeshBasicMaterial({color:0xfff4c2}));lamp.position.set(sx*(W+30),56,sz*(L+26));lamp.lookAt(0,10,0);scene.add(lamp);
+    const t=new THREE.Mesh(new THREE.CylinderGeometry(0.7,1,54,8),new THREE.MeshLambertMaterial({color:0x333a55}));t.position.set(sx*(W+30),27,sz*(L+26));stadiumGroup.add(t);
+    const lamp=new THREE.Mesh(new THREE.BoxGeometry(9,3,1),new THREE.MeshBasicMaterial({color:0xfff4c2}));lamp.position.set(sx*(W+30),56,sz*(L+26));lamp.lookAt(0,10,0);stadiumGroup.add(lamp);
   }
   // anillo de neón alrededor de la cancha y línea central
-  const ring=new THREE.Mesh(new THREE.BoxGeometry(W*2+2,0.15,L*2+2),new THREE.MeshBasicMaterial({color:0x143a7a}));ring.position.y=-0.15;scene.add(ring);
-  const mid=new THREE.Mesh(new THREE.CircleGeometry(13,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.16}));mid.rotation.x=-Math.PI/2;mid.position.y=0.05;scene.add(mid);
+  const ring=new THREE.Mesh(new THREE.BoxGeometry(W*2+2,0.15,L*2+2),new THREE.MeshBasicMaterial({color:0x143a7a}));ring.position.y=-0.15;stadiumGroup.add(ring);
+  const mid=new THREE.Mesh(new THREE.CircleGeometry(13,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.16}));mid.rotation.x=-Math.PI/2;mid.position.y=0.05;stadiumGroup.add(mid);
   // marcadores de color en las bases de los arcos
   for(const sz of[-1,1]){const c=sz<0?0x1e6bff:0xff8a1e;
-    const g=new THREE.Mesh(new THREE.CircleGeometry(18,32),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.28}));g.rotation.x=-Math.PI/2;g.position.set(0,0.06,sz*(L-8));scene.add(g);
+    const g=new THREE.Mesh(new THREE.CircleGeometry(18,32),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.28}));g.rotation.x=-Math.PI/2;g.position.set(0,0.06,sz*(L-8));stadiumGroup.add(g);
     // banner sobre el arco
-    const bn=new THREE.Mesh(new THREE.BoxGeometry(GW*2+6,3,0.6),new THREE.MeshBasicMaterial({color:c}));bn.position.set(0,GH+3,sz*(L+GD));scene.add(bn);
+    const bn=new THREE.Mesh(new THREE.BoxGeometry(GW*2+6,3,0.6),new THREE.MeshBasicMaterial({color:c}));bn.position.set(0,GH+3,sz*(L+GD));stadiumGroup.add(bn);
     // red del arco
-    const net=new THREE.Mesh(new THREE.PlaneGeometry(GW*2,GH,10,6),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:0.35}));net.position.set(0,GH/2,sz*(L+GD));scene.add(net);
+    const net=new THREE.Mesh(new THREE.PlaneGeometry(GW*2,GH,10,6),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:0.35}));net.position.set(0,GH/2,sz*(L+GD));stadiumGroup.add(net);
   }
   // techo de luces tenue
   const roofL=new THREE.Mesh(new THREE.BoxGeometry(W*2,0.4,2),new THREE.MeshBasicMaterial({color:0x66aaff,transparent:true,opacity:0.6}));
-  for(const z of[-90,-60,-30,0,30,60,90]){const r=roofL.clone();r.position.set(0,H-0.2,z);scene.add(r);}
+  for(const z of[-90,-60,-30,0,30,60,90]){const r=roofL.clone();r.position.set(0,H-0.2,z);stadiumGroup.add(r);}
   // paneles luminosos alrededor del campo, con marcadores de zona
   for(const side of[-1,1]){
     const rail=new THREE.Mesh(new THREE.BoxGeometry(0.35,1.4,L*1.45),new THREE.MeshBasicMaterial({color:side<0?0x247bff:0xff9838,transparent:true,opacity:0.78}));
-    rail.position.set(side*(W-1.2),1.0,0);scene.add(rail);
+    rail.position.set(side*(W-1.2),1.0,0);stadiumGroup.add(rail);
     for(let k=-3;k<=3;k++){
       const placard=new THREE.Mesh(new THREE.BoxGeometry(0.55,2.2,13),new THREE.MeshBasicMaterial({color:(k+side)%2?0x14264b:0x1c315c}));
-      placard.position.set(side*(W-1.0),2.1,k*28);scene.add(placard);
+      placard.position.set(side*(W-1.0),2.1,k*28);stadiumGroup.add(placard);
       const stripe=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.16,10),new THREE.MeshBasicMaterial({color:k%2?0x43c7ff:0xffd45c}));
-      stripe.position.set(side*(W-0.65),2.1,k*28);scene.add(stripe);
+      stripe.position.set(side*(W-0.65),2.1,k*28);stadiumGroup.add(stripe);
     }
   }
   // dos pantallas grandes de estadio, con marca propia
@@ -274,42 +326,101 @@ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(
   const boardTex=new THREE.CanvasTexture(boardCanvas);
   for(const endSide of[-1,1]){
     const board=new THREE.Mesh(new THREE.PlaneGeometry(30,9),new THREE.MeshBasicMaterial({map:boardTex,side:THREE.DoubleSide}));
-    board.position.set(0,38,endSide*(L+GD+16));scene.add(board);
-    const base=new THREE.Mesh(new THREE.BoxGeometry(31,0.8,1),new THREE.MeshBasicMaterial({color:0x18243d}));base.position.set(0,32.5,endSide*(L+GD+16));scene.add(base);
+    board.position.set(0,38,endSide*(L+GD+16));stadiumGroup.add(board);
+    const base=new THREE.Mesh(new THREE.BoxGeometry(31,0.8,1),new THREE.MeshBasicMaterial({color:0x18243d}));base.position.set(0,32.5,endSide*(L+GD+16));stadiumGroup.add(base);
   }
   // balizas luminosas en los cuatro vértices y líneas de zona
   for(const sx of[-1,1])for(const sz of[-1,1]){
     const beacon=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.75,5,10),new THREE.MeshBasicMaterial({color:sx===sz?0x39aaff:0xffa23d}));
-    beacon.position.set(sx*(W-2),2.5,sz*(L-2));scene.add(beacon);
-    const cap=new THREE.Mesh(new THREE.SphereGeometry(0.85,10,8),new THREE.MeshBasicMaterial({color:sx===sz?0x77dfff:0xffd477}));cap.position.set(sx*(W-2),5.2,sz*(L-2));scene.add(cap);
+    beacon.position.set(sx*(W-2),2.5,sz*(L-2));stadiumGroup.add(beacon);
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(0.85,10,8),new THREE.MeshBasicMaterial({color:sx===sz?0x77dfff:0xffd477}));cap.position.set(sx*(W-2),5.2,sz*(L-2));stadiumGroup.add(cap);
   }
   // Cubierta alta propia de una arena cerrada: vigas, paños translúcidos y focos.
   const steel=new THREE.MeshStandardMaterial({color:0x182847,metalness:0.72,roughness:0.32});
   const glass=new THREE.MeshBasicMaterial({color:0x3d7db4,transparent:true,opacity:0.075,side:THREE.DoubleSide});
   const roofY=H+34,outerX=W+38,outerZ=L+38;
   for(const x of[-outerX,outerX]){
-    const beam=new THREE.Mesh(new THREE.BoxGeometry(2.2,2.2,outerZ*2),steel);beam.position.set(x,roofY,0);scene.add(beam);
+    const beam=new THREE.Mesh(new THREE.BoxGeometry(2.2,2.2,outerZ*2),steel);beam.position.set(x,roofY,0);stadiumGroup.add(beam);
   }
   for(const z of[-outerZ,outerZ]){
-    const beam=new THREE.Mesh(new THREE.BoxGeometry(outerX*2,2.2,2.2),steel);beam.position.set(0,roofY,z);scene.add(beam);
+    const beam=new THREE.Mesh(new THREE.BoxGeometry(outerX*2,2.2,2.2),steel);beam.position.set(0,roofY,z);stadiumGroup.add(beam);
   }
   for(let z=-outerZ+20;z<outerZ;z+=28){
-    const truss=new THREE.Mesh(new THREE.BoxGeometry(outerX*2,0.75,0.75),steel);truss.position.set(0,roofY-4,z);scene.add(truss);
-    const pane=new THREE.Mesh(new THREE.PlaneGeometry(outerX*2,26),glass);pane.rotation.x=Math.PI/2;pane.position.set(0,roofY-1,z+13);scene.add(pane);
+    const truss=new THREE.Mesh(new THREE.BoxGeometry(outerX*2,0.75,0.75),steel);truss.position.set(0,roofY-4,z);stadiumGroup.add(truss);
+    const pane=new THREE.Mesh(new THREE.PlaneGeometry(outerX*2,26),glass);pane.rotation.x=Math.PI/2;pane.position.set(0,roofY-1,z+13);stadiumGroup.add(pane);
   }
   for(const sx of[-1,1])for(const sz of[-1,1]){
-    const column=new THREE.Mesh(new THREE.BoxGeometry(2,roofY,2),steel);column.position.set(sx*outerX,roofY/2,sz*outerZ);scene.add(column);
+    const column=new THREE.Mesh(new THREE.BoxGeometry(2,roofY,2),steel);column.position.set(sx*outerX,roofY/2,sz*outerZ);stadiumGroup.add(column);
     const lampColor=sx===sz?0x70bdff:0xffbd71;
-    const flood=new THREE.Mesh(new THREE.BoxGeometry(8,0.65,1.6),new THREE.MeshBasicMaterial({color:lampColor}));flood.position.set(sx*(W+24),H+18,sz*(L+20));scene.add(flood);
+    const flood=new THREE.Mesh(new THREE.BoxGeometry(8,0.65,1.6),new THREE.MeshBasicMaterial({color:lampColor}));flood.position.set(sx*(W+24),H+18,sz*(L+20));stadiumGroup.add(flood);
   }
   // Marcos redondeados y paneles de red laterales para darle volumen al arco.
   for(const sz of[-1,1]){
     const archPts=[];for(let k=0;k<=16;k++){const a=Math.PI*k/16;archPts.push(new THREE.Vector3(-GW+2*GW*k/16,GH+2.2*Math.sin(a),sz*(L+0.35)));}
-    const arch=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts),32,0.48,8,false),new THREE.MeshBasicMaterial({color:sz<0?0x58a8ff:0xffbd65}));scene.add(arch);
-    for(const side of[-1,1]){const netSide=new THREE.Mesh(new THREE.PlaneGeometry(GD,GH,5,5),new THREE.MeshBasicMaterial({color:0xdceaff,wireframe:true,transparent:true,opacity:0.22,side:THREE.DoubleSide}));netSide.position.set(side*(GW-0.15),GH/2,sz*(L+GD/2));netSide.rotation.y=Math.PI/2;scene.add(netSide);}
+    const arch=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts),32,0.48,8,false),new THREE.MeshBasicMaterial({color:sz<0?0x58a8ff:0xffbd65}));stadiumGroup.add(arch);
+    for(const side of[-1,1]){const netSide=new THREE.Mesh(new THREE.PlaneGeometry(GD,GH,5,5),new THREE.MeshBasicMaterial({color:0xdceaff,wireframe:true,transparent:true,opacity:0.22,side:THREE.DoubleSide}));netSide.position.set(side*(GW-0.15),GH/2,sz*(L+GD/2));netSide.rotation.y=Math.PI/2;stadiumGroup.add(netSide);}
   }
   scene.fog=new THREE.Fog(0x0a1230,160,420);camera.far=800;camera.updateProjectionMatrix();
 })();
+scene.add(stadiumGroup);
+// Ambientación de los cuatro mapas. La cancha y sus colisiones siguen iguales.
+function makeMapDressing(){
+  const beach=new THREE.Group(),house=new THREE.Group(),table=new THREE.Group();
+  const mat=(color,roughness=0.85)=>new THREE.MeshStandardMaterial({color,roughness});
+  const beachSand=mat(0xe4ce94),sea=mat(0x168fc0,0.48),leaf=mat(0x238855),trunk=mat(0x806040),houseWall=mat(0xe8d8bb),wood=mat(0x785034),fabric=mat(0x315277),cushion=mat(0xd1a66f),tableWood=mat(0x704323),tableEdge=mat(0x4b2c1b),chairMat=mat(0x9b6c45),bookMat=mat(0x2866a5),cupMat=mat(0xe6e9e8,0.2);
+  const box=(group,w,h,d,x,y,z,material)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;group.add(o);return o;};
+  // Costa, arena de arena, palmeras y sombrillas alrededor del campo.
+  const ocean=new THREE.Mesh(new THREE.PlaneGeometry(1100,1100),sea);ocean.rotation.x=-Math.PI/2;ocean.position.y=-1.3;beach.add(ocean);
+  const sand=new THREE.Mesh(new THREE.PlaneGeometry(340,430),beachSand);sand.rotation.x=-Math.PI/2;sand.position.y=-0.9;beach.add(sand);
+  for(const x of[-93,93])for(const z of[-122,-40,40,122]){
+    const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.65,1,18,8),trunk);stem.position.set(x,8,z);stem.rotation.z=x<0?-0.12:0.12;stem.castShadow=true;beach.add(stem);
+    for(let k=0;k<5;k++){const frond=new THREE.Mesh(new THREE.ConeGeometry(1.1,11,6),leaf);frond.position.set(x+(k-2)*1.4,17,z+(k%2?1:-1));frond.rotation.z=(k-2)*0.22;frond.rotation.x=(k-2)*0.17;beach.add(frond);}
+  }
+  for(const x of[-103,103])for(const z of[-65,65]){
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,8,8),mat(0xf6e5c9));pole.position.set(x,4,z);beach.add(pole);
+    const umb=new THREE.Mesh(new THREE.ConeGeometry(5,2.5,12),mat((x*z)>0?0xff795c:0x42a8df));umb.position.set(x,8.2,z);beach.add(umb);
+  }
+  // Interior amplio de casa: paredes, techo, lámparas, sillones, biblioteca y TV.
+  const roomFloor=new THREE.Mesh(new THREE.PlaneGeometry(320,390),wood);roomFloor.rotation.x=-Math.PI/2;roomFloor.position.y=-2;house.add(roomFloor);
+  box(house,2,56,320,-91,27,0,houseWall);box(house,2,56,320,91,27,0,houseWall);
+  box(house,184,56,2,0,27,-134,houseWall);box(house,184,56,2,0,27,134,houseWall);
+  const ceiling=box(house,184,1,270,0,55,0,mat(0xf2e9d8));
+  for(const z of[-75,0,75]){const lamp=box(house,18,.65,2,0,53,z,mat(0xffefbd,.35));lamp.material.emissive=new THREE.Color(0x6b5422);}
+  for(const side of[-1,1]){
+    const x=side*103;box(house,23,9,22,x,4,-65,fabric);box(house,23,9,22,x,4,65,fabric);
+    box(house,24,3,23,x,9,-65,cushion);box(house,24,3,23,x,9,65,cushion);
+    for(const z of[-76,-54,54,76])box(house,3,10,3,x-side*8,5,z,wood);
+  }
+  // TV and mueble at far end, plus framed art along room wall.
+  box(house,48,4,10,0,2,-151,wood);box(house,37,24,2,0,21,-148,mat(0x101820));box(house,31,18,.4,0,21,-146.7,mat(0x386786,.35));
+  for(const x of[-65,65]){box(house,22,18,1,x,35,132,wood);box(house,17,13,.4,x,35,131.2,mat(x<0?0x76a9b5:0x9b7855));}
+  // Mesa enorme con faldón, patas, sillas y objetos cotidianos de casa.
+  const top=new THREE.Mesh(new THREE.BoxGeometry(190,2.6,270),tableWood);top.position.set(0,-1.5,0);top.castShadow=true;table.add(top);
+  for(const x of[-91,91])for(const z of[-130,130])box(table,8,28,8,x,-16,z,tableEdge);
+  box(table,190,5,8,0,-5,134,tableEdge);box(table,190,5,8,0,-5,-134,tableEdge);
+  box(table,8,5,270,94,-5,0,tableEdge);box(table,8,5,270,-94,-5,0,tableEdge);
+  // Madera veteada, dibujada como tablones en la superficie visible.
+  const grain=mat(0xc18a52);for(let z=-120;z<=120;z+=22)box(table,184,.035,.16,0,-.17,z,grain);
+  for(const side of[-1,1])for(const z of[-82,0,82]){
+    const x=side*113;box(table,20,3,19,x,-15,z,chairMat);box(table,20,22,3,x,-4,z-side*10,chairMat);
+    for(const dx of[-7,7])for(const dz of[-6,6])box(table,2,16,2,x+dx,-23,z+dz,tableEdge);
+  }
+  // Taza grande y librito decorativos, siempre afuera de la superficie de juego.
+  const cup=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2,7,12),cupMat);cup.position.set(111,3,0);table.add(cup);
+  const handle=new THREE.Mesh(new THREE.TorusGeometry(2,0.42,8,16),cupMat);handle.position.set(113.2,3,0);handle.rotation.y=Math.PI/2;table.add(handle);
+  for(let i=0;i<3;i++)box(table,15,1.1,19,-112,0.2+i*1.2,-20,mat([0x23649b,0xb94b38,0xd3aa4d][i]));
+  mapDressings={beach,house,table};scene.add(beach,house,table);
+}
+function applyArenaMap(id){
+  if(!mapDressings.beach)makeMapDressing();
+  for(const k of Object.keys(mapDressings))mapDressings[k].visible=k===id;
+  stadiumGroup.visible=id==='stadium';drawFieldTexture(id);
+  const themes={stadium:{sky:0x0a1230,fog:0x0a1230,near:160,far:420,light:1.12},beach:{sky:0x87cef2,fog:0x9bdcf0,near:190,far:440,light:1.55},house:{sky:0x332b24,fog:0x514539,near:180,far:420,light:0.94},table:{sky:0x3b2d25,fog:0x5b4433,near:170,far:390,light:1.02}};
+  const t=themes[id]||themes.stadium;scene.background.setHex(t.sky);scene.fog.color.setHex(t.fog);scene.fog.near=t.near;scene.fog.far=t.far;sun.intensity=t.light;sun.color.setHex(id==='beach'?0xffefcf:id==='house'||id==='table'?0xffdfbb:0xffffff);l1.intensity=id==='house'?0.35:1.2;l2.intensity=id==='house'?0.35:1.2;
+  if(fieldMesh){fieldMesh.material.color.setHex(id==='beach'?0xfff2cc:id==='house'?0xf2dfc1:id==='table'?0xffd6a5:0xffffff);fieldMesh.material.needsUpdate=true;}
+  updateMapButtons();
+}
+makeMapDressing();
 // ball
 const ball={m:new THREE.Group(),p:new THREE.Vector3(),v:new THREE.Vector3()};
 ball.m.add(new THREE.Mesh(new THREE.IcosahedronGeometry(BR,1),new THREE.MeshLambertMaterial({color:0xf2f2f2,flatShading:true})));
@@ -641,7 +752,7 @@ function readHuman(){
 let menuFocus=0,menuPrev={};
 function menuBtns(){return [...document.querySelectorAll('#menu button, #rs button')].filter(b=>b.offsetParent!==null);}
 function menuPad(){
-  if(state!=='menu'&&state!=='result'&&state!=='paused')return;const gp=getPad();if(!gp)return;
+  if(state!=='menu'&&state!=='mapVote'&&state!=='result'&&state!=='paused')return;const gp=getPad();if(!gp)return;
   if(state==='paused'&&(padEdge(gp,9)||padEdge(gp,8))){closePause();return;}
   const e=(k,v)=>{const r=v&&!menuPrev[k];menuPrev[k]=v;return r;};
   const up=e('u',!!(gp.buttons[12]&&gp.buttons[12].pressed)||gp.axes[1]<-0.6);
@@ -1229,6 +1340,7 @@ function goal(team){
 let showCar=null,menuT=0;
 function buildShow(){if(showCar){removeCar(showCar);}showCar=makeCar(0,false,0,cfg.color,cfg.model);showCar.p.set(0,0.7,0);showCar.g.position.copy(showCar.p);}
 function showMenu(res){
+  voteActive=false;pendingMatch=null;
   if(lanRole&&window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;
   $('rs').classList.add('hid');cars.forEach(c=>removeCar(c));cars.length=0;human=null;state='menu';window.__menu=true;ballCam=true;
   ball.p.set(14,BR,-6);ball.v.set(0,0,0);ball.m.position.copy(ball.p);
@@ -1268,7 +1380,7 @@ function end(){
     }
     showResult(win?'¡GANASTE!':'PERDISTE',info+'\nTORNEO · '+(tourney.w*3)+' pts · siguiente: '+TR.names[tourney.r],win?'#4aff8a':'#ff6a6a',win,'SIGUIENTE PARTIDO',()=>playRound());return;
   }
-  showResult(win?'¡GANASTE!':'PERDISTE',info,win?'#4aff8a':'#ff6a6a',win,'BUSCAR PARTIDA',()=>startGame({mode:lastCur.mode,dur:lastCur.dur,comp:lastCur.comp}));
+  showResult(win?'¡GANASTE!':'PERDISTE',info,win?'#4aff8a':'#ff6a6a',win,'BUSCAR PARTIDA',()=>beginMapVote({mode:lastCur.mode,dur:lastCur.dur,comp:lastCur.comp}));
 }
 const TRAINING={
  free:{name:'LIBRE',hint:'Practicá lo que quieras · R o REINICIAR para resetear.'},
@@ -1345,6 +1457,7 @@ $('pz').addEventListener('click',togglePause);
 $('trreset').addEventListener('click',()=>resetTraining());
 const upd=(dt)=>{
   if(state==='result'){stepParts(dt);resT+=dt;if(resWin&&resT>2.2){resT=0;confettiBurst(0);}return;}
+  if(state==='mapVote'){voteElapsed=Math.min(voteDuration,voteElapsed+dt);while(botVoteQueue.length&&botVoteQueue[0].at<=voteElapsed){botVoteQueue.shift();botVotesShown++;renderMapVote();if(lanRole==='host')broadcastMapVote();}renderMapVote();if(voteElapsed>=voteDuration){if(lanRole==='client')renderMapVote();else finishMapVote();}return;}
   if(state==='menu'||state==='end'||state==='paused')return;
   if(lanRole==='host'&&lanRemote){lanInputAge+=dt;if(lanInputAge>0.20){lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0};Object.assign(lanRemote.in,lanRemoteInput);}}
   if(lanRole==='client'&&lanGameStarted){readHuman();if(lanRole==='client'&&lanGameStarted){sendLanInput(dt);$('spd').textContent=Math.round(human.v.length()*3.6)+' km/h';drawBoost();}return;}
@@ -1405,7 +1518,7 @@ function updCam(dt){
 }
 camera.position.set(0,30,-60);camera.lookAt(0,0,0);
 try{graphicsMode=localStorage.getItem('ta-gfx')||'lite';shadowMode=localStorage.getItem('ta-shadow')||(graphicsMode==='real'?'dynamic':'simple');effectsOn=localStorage.getItem('ta-fx')!=='0';showPerf=localStorage.getItem('ta-fps')==='1';}catch(e){}
-applyGraphics();updatePerfVisibility();syncGraphicsButtons();syncGarageButtons();
+applyGraphics();updatePerfVisibility();syncGraphicsButtons();syncGarageButtons();applyArenaMap(selectedMap);
 showMenu('');
 let last=performance.now();
 function loop(now){
