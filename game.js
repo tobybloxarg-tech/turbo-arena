@@ -47,8 +47,8 @@ function describeRewards(r){if(!r)return '';const names=r.leveled.map(x=>x.type=
 const MAPS=[{id:'stadium',name:'ESTADIO NORMAL'},{id:'beach',name:'PLAYA'},{id:'house',name:'ADENTRO DE UNA CASA'},{id:'table',name:'EN UNA MESA DE CASA'}];
 let selectedMap='stadium';try{const sm=localStorage.getItem('ta-map');if(MAPS.some(m=>m.id===sm))selectedMap=sm;}catch(e){}
 let pendingMatch=null,voteCandidates=[],botBallots=[],botVotesShown=0,botVoteQueue=[],voteLocalBallot=null,voteRemoteBallot=null,voteHostBallot=null,voteIsClient=false,voteElapsed=0,voteDuration=10,voteActive=false;
-let gameVolume=0.7,effectsVolume=0.8;
-try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects');if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));}catch(e){}
+let gameVolume=0.7,effectsVolume=0.8,airSteerSensitivity=1,airRollSensitivity=1,flipResetEnabled=true;
+try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects'),as=Number(localStorage.getItem('ta-air-steer')),ar=Number(localStorage.getItem('ta-air-roll')),fr=localStorage.getItem('ta-flip-reset');if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));if(as)airSteerSensitivity=Math.max(.5,Math.min(1.5,as));if(ar)airRollSensitivity=Math.max(.5,Math.min(1.5,ar));if(fr!==null)flipResetEnabled=fr!=='0';}catch(e){}
 try{const m=Number(localStorage.getItem('ta-car-model')),c=Number(localStorage.getItem('ta-car-color'));cfg.model=progress.unlockedModels.includes(m)?m:0;cfg.color=progress.unlockedColors.some(id=>COLOR_PALETTE[id].hex===c)?c:COLOR_PALETTE[0].hex;const b=Number(localStorage.getItem('ta-boost-style'));cfg.boost=progress.unlockedBoosts.includes(b)?b:0;}catch(e){cfg.model=0;cfg.color=COLOR_PALETTE[0].hex;cfg.boost=0;}
 let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,fieldCanvas=null,fieldTexture=null,stadiumGroup=null,mapDressings={},playerName='Tobi';
 let lanRole=null,lanRemote=null,lanGameStarted=false,lanNetTimer=0,lanSnapshotTimer=0,lanInputAge=1,lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0},lanClientTargets=null;
@@ -66,8 +66,9 @@ $('po').addEventListener('click',e=>{
   if(preset){graphicsMode=preset.dataset.gfx;shadowMode=graphicsMode==='real'?'dynamic':'simple';effectsOn=graphicsMode!=='off';applyGraphics();}
   if(sh){shadowMode=sh.dataset.shadow;applyGraphics();}
   if(ef){effectsOn=ef.dataset.fx==='on';applyGraphics();}
+  const fr=e.target.closest('[data-flip-reset]');if(fr){flipResetEnabled=fr.dataset.flipReset==='on';try{localStorage.setItem('ta-flip-reset',flipResetEnabled?'1':'0');}catch(err){}}
   if(e.target.closest('#fpsToggle')){showPerf=!showPerf;try{localStorage.setItem('ta-fps',showPerf?'1':'0');}catch(err){}updatePerfVisibility();}
-  syncGraphicsButtons();
+  syncGraphicsButtons();syncFlipResetButton();
 });
 document.querySelectorAll('#optionTabs [data-otab]').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('#optionTabs [data-otab]').forEach(x=>x.classList.toggle('active',x===b));
@@ -76,6 +77,10 @@ document.querySelectorAll('#optionTabs [data-otab]').forEach(b=>b.addEventListen
 }));
 function setVolume(kind,value){const v=Math.max(0,Math.min(100,Number(value)))/100;if(kind==='game')gameVolume=v;else effectsVolume=v;const pct=Math.round(v*100);$(kind+'VolumeValue').textContent=pct+'%';try{localStorage.setItem('ta-volume-'+kind,String(v));}catch(e){}updateAudioGains();}
 for(const kind of ['game','effects']){const el=$(kind+'Volume');el.value=Math.round((kind==='game'?gameVolume:effectsVolume)*100);$(kind+'VolumeValue').textContent=el.value+'%';el.addEventListener('input',()=>setVolume(kind,el.value));}
+function setAirSensitivity(kind,value){const v=Math.max(50,Math.min(150,Number(value)))/100;if(kind==='steer')airSteerSensitivity=v;else airRollSensitivity=v;$(kind+'SensitivityValue').textContent=Math.round(v*100)+'%';try{localStorage.setItem(kind==='steer'?'ta-air-steer':'ta-air-roll',String(v));}catch(e){}}
+for(const kind of ['steer','roll']){const el=$(kind+'Sensitivity');el.value=Math.round((kind==='steer'?airSteerSensitivity:airRollSensitivity)*100);$(kind+'SensitivityValue').textContent=el.value+'%';el.addEventListener('input',()=>setAirSensitivity(kind,el.value));}
+function syncFlipResetButton(){document.querySelectorAll('[data-flip-reset]').forEach(b=>{const active=b.dataset.flipReset==='on';b.classList.toggle('on',active===flipResetEnabled);b.textContent=active?'Flip reset · ACTIVADO':'Flip reset · DESACTIVADO';});}
+syncFlipResetButton();
 
 document.querySelectorAll('#garageTabs [data-gtab]').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('#garageTabs [data-gtab]').forEach(x=>x.classList.toggle('active',x===b));
@@ -1139,7 +1144,7 @@ function stepCar(c,dt){
     else if(c.flip>0&&c.fdz>0&&c.fT>0.06&&c.fT<0.35&&i.y< -0.6){c.flip=0;c.waveDashPending=false;award(c,'FLIP CANCEL',10,'#9cecff');}
     else if(c.flip>0){c.flip-=dt;c.pitch+=c.fdz*12.5*dt;c.roll+=c.fdx*12.5*dt;}
     else if(c.fly>0){c.pitch+=c.spin.x*dt;c.roll+=c.spin.z*dt;c.yaw+=c.spin.x*0.4*dt;}
-    else{c.yaw-=i.x*4.6*dt;c.pitch+=-i.y*4.6*dt*-1;c.roll+=i.roll*5.5*dt;}
+    else{c.yaw-=i.x*4.6*airSteerSensitivity*dt;c.pitch+=-i.y*4.6*airSteerSensitivity*dt*-1;c.roll+=i.roll*5.5*airRollSensitivity*dt;}
     if(accel){fwdOf(c,tv);c.v.addScaledVector(tv,35*dt);spendBoost(c,33*dt);}
     if(jp&&c.jumps>0&&c.jt<1.5){
       c.jumps=0;
@@ -1242,7 +1247,7 @@ function carBall(c){
       const dx=loc.x-wx,dy=loc.y+0.4,dz=loc.z-wz;return dx*dx+dy*dy+dz*dz<=wheelR2;
     });
     const wheelNormal=new THREE.Vector3(0,-1,0).applyQuaternion(q);
-    if(!c.ground&&c.jumps===0&&!c.flipResetLock&&allWheels&&wheelNormal.dot(impactNormal)>0.45){c.jumps=1;c.jt=0;c.flipResetLock=true;c.jumpHoldActive=false;award(c,'FLIP RESET',30,'#7affef');}
+    if(flipResetEnabled&&!c.ground&&c.jumps===0&&!c.flipResetLock&&allWheels&&wheelNormal.dot(impactNormal)>0.45){c.jumps=1;c.jt=0;c.flipResetLock=true;c.jumpHoldActive=false;award(c,'FLIP RESET',30,'#7affef');if(c.human){const e=$('demoStatus');e.textContent='¡FLIP RESET! · SALTO RECUPERADO';e.classList.remove('hid','shield');setTimeout(()=>{if(e.textContent==='¡FLIP RESET! · SALTO RECUPERADO')e.classList.add('hid');},1300);}}
     if(c.ground)c.flipResetLock=false;
     tv.copy(ball.v).sub(c.v);const vn=tv.dot(impactNormal);
     if(vn<0){
@@ -1541,7 +1546,8 @@ const TRAINING={
  wave:{name:'WAVE DASH',hint:'Saltá hacia adelante y aterrizá con velocidad para encadenar un wave dash.'},
  flick:{name:'FLICKS',hint:'Con la pelota arriba: saltá y después SALTO + adelante, diagonal o lateral.'},
  flipcancel:{name:'FLIP CANCEL',hint:'Saltá, hacé el segundo salto hacia adelante y enseguida llevá el joystick hacia atrás.'},
- recovery:{name:'RECUPERACIÓN CON DERRAPE',hint:'Al tocar el suelo de ruedas con velocidad lateral, mantené DERRAPE.'}
+ recovery:{name:'RECUPERACIÓN CON DERRAPE',hint:'Al tocar el suelo de ruedas con velocidad lateral, mantené DERRAPE.'},
+ flipreset:{name:'FLIP RESET',hint:'Estás invertido debajo de la pelota: turbo para acercarte y tocala con las cuatro ruedas sin aterrizar.'}
 };
 function resetTraining(){
   if(!cur.training||!human)return;
@@ -1572,6 +1578,8 @@ function resetTraining(){
     c.p.set(0,0.7,-25);c.yaw=0;c.v.set(0,0,16);ball.p.set(0,BR,5);
   }else if(cur.training==='recovery'){
     c.p.set(0,7,-25);c.yaw=0;c.ground=false;c.jumps=1;c.v.set(14,-4,10);ball.p.set(0,BR,10);
+  }else if(cur.training==='flipreset'){
+    c.p.set(0,5,-22.4);c.yaw=0;c.roll=Math.PI;c.ground=false;c.jumps=0;c.flipResetLock=false;c.v.set(0,6,7);ball.p.set(0,7.8,-21);ball.v.set(0,0,0);
   }else if(cur.training==='aerial'){
     c.p.set(0,0.7,-19);c.yaw=0;ball.p.set(7,12,-2);ball.v.set(-1,0,3);
   }else if(cur.training==='wave'){
