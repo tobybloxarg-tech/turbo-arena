@@ -419,17 +419,35 @@ function carVerticalBounds(c){
   return {floor:Math.max(0.7,-min+0.04),top:max};
 }
 function carFloorY(c){return carVerticalBounds(c).floor;}
+// La gravedad hace girar el auto hacia la cara que esté apoyada en el piso.
+// La altura mínima del centro de masa depende de la orientación y del tamaño.
+function stepGroundTilt(c,dt){
+  const epsilon=0.008,oldPitch=c.pitch,oldRoll=c.roll;
+  c.pitch=oldPitch+epsilon;const p1=carFloorY(c);c.pitch=oldPitch-epsilon;const p0=carFloorY(c);c.pitch=oldPitch;
+  c.roll=oldRoll+epsilon;const r1=carFloorY(c);c.roll=oldRoll-epsilon;const r0=carFloorY(c);c.roll=oldRoll;
+  const dp=(p1-p0)/(2*epsilon),dr=(r1-r0)/(2*epsilon);
+  const damping=Math.exp(-4.0*dt);
+  c.groundPitchV=((c.groundPitchV||0)-dp*8.5*dt)*damping;
+  c.groundRollV=((c.groundRollV||0)-dr*8.5*dt)*damping;
+  c.groundPitchV=Math.max(-6,Math.min(6,c.groundPitchV));c.groundRollV=Math.max(-6,Math.min(6,c.groundRollV));
+  c.pitch+=c.groundPitchV*dt;c.roll+=c.groundRollV*dt;
+  c.p.y=carFloorY(c);
+  c.turtle=!!(c.human&&Math.cos(c.pitch)*Math.cos(c.roll)<0.4);
+}
 function landCar(c,impactSpeed){
   const upright=Math.cos(c.pitch)*Math.cos(c.roll);
   const upsideDown=upright<-0.35;
   const tip=Math.max(0,1-upright);
   c.p.y=carFloorY(c);
-  c.landingSettle=upsideDown?0:0.9;
+  c.landingSettle=0;
   c.fAge=99;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.mustyUntil=0;c.waveDashPending=false;
   const keep=Math.max(0.45,Math.min(0.92,0.94-Math.min(impactSpeed,24)*0.012-tip*0.17));
   c.v.x*=keep;c.v.z*=keep;
   c.jumps=1;c.jt=0;c.recovering=false;
-  c.turtle=!!(c.human&&upsideDown);c.turtleT=0;
+  c.turtle=!!(c.human&&upright<0.4);c.turtleT=0;
+  const airDt=c.airTiltDt||0;
+  c.groundPitchV=airDt?Math.max(-5,Math.min(5,(c.pitch-c.airOldPitch)/airDt))*0.35:0;
+  c.groundRollV=airDt?Math.max(-5,Math.min(5,(c.roll-c.airOldRoll)/airDt))*0.35:0;
   if(c.turtle){c.ground=true;c.v.y=0;}
   else{
     const rebound=Math.min(5.5,impactSpeed*(upright>0.72?0.18:0.11));
@@ -521,7 +539,7 @@ function spawnPos(c,i,n){
   const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-10,10]:[-14,0,14];
   c.p.set(xs[i%xs.length]*(c.team?-1:1),0.7,s*(n===1?76:i===1?68:72));
   if(n===3)c.p.z=s*(i===1?84:62);
-  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.landingSettle=0;c.turtleT=0;c.p.y=carFloorY(c);c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.boostCarry=0;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
+  c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.landingSettle=0;c.turtleT=0;c.groundPitchV=0;c.groundRollV=0;c.airTiltDt=0;c.p.y=carFloorY(c);c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.boostCarry=0;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
 }
 function newMatch(){
   cars.forEach(c=>removeCar(c));cars.length=0;
@@ -840,18 +858,13 @@ function stepCar(c,dt){
   if(c.ground){
     if(c.turtle){
       c.v.x*=Math.exp(-2.8*dt);c.v.z*=Math.exp(-2.8*dt);c.v.y=0;
-      c.jumps=1;c.jt=0;c.flip=0;c.turtleT=(c.turtleT||0)+dt;
+      c.jumps=1;c.jt=0;c.flip=0;
       if(jp){
-        c.ground=false;c.turtle=false;c.turtleT=0;c.recovering=true;c.v.y=10.5;c.p.y=carFloorY(c)+0.05;c.jt=0;c.jumps=0;c.fAge=99;
+        c.ground=false;c.turtle=false;c.recovering=true;c.v.y=10.5;c.p.y=carFloorY(c)+0.05;c.jt=0;c.jumps=0;c.fAge=99;
         if(c.human)sfxWhoosh(760,0.24,0.18);
-      }else if(c.turtleT>0.75){
-        // Si quedó invertido quieto, se endereza suavemente en vez de quedar varado.
-        const step=Math.min(1,4.2*dt);
-        c.pitch-=Math.atan2(Math.sin(c.pitch),Math.cos(c.pitch))*step;
-        c.roll-=Math.atan2(Math.sin(c.roll),Math.cos(c.roll))*step;
-        if(Math.cos(c.pitch)*Math.cos(c.roll)>0.62){c.turtle=false;c.turtleT=0;c.landingSettle=0.55;}
       }
-      c.p.y=carFloorY(c);c.g.position.copy(c.p);c.g.quaternion.copy(carQ(c));
+      if(c.ground)stepGroundTilt(c,dt);
+      c.g.position.copy(c.p);c.g.quaternion.copy(carQ(c));
       if(c.shadow){c.shadow.position.set(c.p.x,0.075,c.p.z);c.shadow.material.opacity=0.68;}
       c.fl.visible=false;return;
     }
@@ -866,7 +879,7 @@ function stepCar(c,dt){
     const tr=Math.max(2.2,5.2-Math.abs(vf)/14)*(i.drift?1.7:1);
     c.yaw-=i.x*tr*Math.max(-1,Math.min(1,vf/6))*dt;
     c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=carFloorY(c);
-    if(!c.turtle){const settleRate=c.landingSettle>0?3.8:7.5;c.pitch-=Math.atan2(Math.sin(c.pitch),Math.cos(c.pitch))*Math.min(1,settleRate*dt);c.roll-=Math.atan2(Math.sin(c.roll),Math.cos(c.roll))*Math.min(1,settleRate*dt);c.landingSettle=Math.max(0,(c.landingSettle||0)-dt);c.p.y=carFloorY(c);}c.flip=0;
+    stepGroundTilt(c,dt);c.flip=0;
     c.jumps=1;c.jt=0;
     if(jp){c.v.y=11;c.ground=false;c.p.y=carFloorY(c)+0.05;c.jt=0;c.jumpHoldT=0;c.jumpHoldActive=true;c.lastJumpTap=performance.now();if(c.human)sfxWhoosh(350,0.18,0.14);}
   }else{
@@ -876,6 +889,7 @@ function stepCar(c,dt){
       c.p.x+=c.v.x*dt;c.p.z+=c.v.z*dt;c.yaw-=i.x*2.5*dt;
     }else{
     c.jt+=dt;
+    c.airOldPitch=c.pitch;c.airOldRoll=c.roll;c.airTiltDt=dt;
     c.v.y-=G*dt;
     if(jp&&c.jumps>0)c.jumpHoldActive=false;
     if(c.jumpHoldActive){if(!i.jump||c.jumpHoldT>=0.20)c.jumpHoldActive=false;else{const holdDt=Math.min(dt,0.20-c.jumpHoldT);c.v.y+=G*0.62*holdDt;c.jumpHoldT+=holdDt;}}
@@ -1244,7 +1258,7 @@ function resetTraining(){
   const t=TRAINING[cur.training]||TRAINING.free;
   cars.forEach(c=>{if(!c.human)removeCar(c)});
   goalReplayPending=false;replayBuffer=[];replayFrames=[];replayClock=0;
-  const c=human;c.dead=0;c.wall=null;c.wallCool=0;c.g.visible=true;c.v.set(0,0,0);c.pitch=c.roll=0;c.yaw=0;c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.landingSettle=0;c.turtleT=0;c.jumpHoldActive=false;c.jumpHoldT=0;c.boost=100;c.boostCarry=0;c.flip=0;c.cancel=0;c.hf=false;c.fAge=99;c.fT=0;c.fly=0;c.jumps=1;c.jt=0;c.jt2=0;c.aerial=false;c.botFlip=false;c.stuck=false;c.stuckT=0;c.mustyUntil=0;c.flipResetLock=false;c.in.jump=false;c.in.boost=false;c.in.drift=false;c.in.x=c.in.y=c.in.roll=0;
+  const c=human;c.dead=0;c.wall=null;c.wallCool=0;c.g.visible=true;c.v.set(0,0,0);c.pitch=c.roll=0;c.yaw=0;c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.landingSettle=0;c.turtleT=0;c.groundPitchV=0;c.groundRollV=0;c.airTiltDt=0;c.jumpHoldActive=false;c.jumpHoldT=0;c.boost=100;c.boostCarry=0;c.flip=0;c.cancel=0;c.hf=false;c.fAge=99;c.fT=0;c.fly=0;c.jumps=1;c.jt=0;c.jt2=0;c.aerial=false;c.botFlip=false;c.stuck=false;c.stuckT=0;c.mustyUntil=0;c.flipResetLock=false;c.in.jump=false;c.in.boost=false;c.in.drift=false;c.in.x=c.in.y=c.in.roll=0;
   ball.v.set(0,0,0);ball.lastBackboard=0;ball.pinchAt=0;ball.pinchCar=null;ball.pinchType='';ball.backboardSide=0;ball.pv={x:0,y:0,z:0};lastTouch=null;prevTouch=null;score=[0,0];pads.forEach(p=>{p.t=0;p.m.visible=true;p.ring.visible=true;p.core.visible=true;});
   if(cur.training==='psycho'){
     c.p.set(0,0.7,-L+18);c.yaw=0;
