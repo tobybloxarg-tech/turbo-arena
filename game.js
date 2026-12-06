@@ -599,7 +599,7 @@ st.addEventListener('pointermove',e=>{if(e.pointerId===sid)stickMove(e);});
 const endS=e=>{if(e.pointerId===sid){sid=null;touchStick.x=touchStick.y=0;kn.style.left='45px';kn.style.top='45px';}};
 st.addEventListener('pointerup',endS);st.addEventListener('pointercancel',endS);st.addEventListener('lostpointercapture',endS);
 addEventListener('blur',()=>{sid=null;touchStick.x=touchStick.y=0;kn.style.left='45px';kn.style.top='45px';tb.j=tb.b=tb.d=false;tb.r=0;Object.keys(keys).forEach(k=>keys[k]=false);});
-function hold(id,f){const b=$(id);b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);f(true);audioInit();});const u=()=>f(false);b.addEventListener('pointerup',u);b.addEventListener('pointercancel',u);b.addEventListener('lostpointercapture',u);}
+function hold(id,f){const b=$(id),active=new Set();b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();active.add(e.pointerId);b.setPointerCapture(e.pointerId);f(true);audioInit();});const u=e=>{if(active.delete(e.pointerId))f(active.size>0);};b.addEventListener('pointerup',u);b.addEventListener('pointercancel',u);b.addEventListener('lostpointercapture',u);}
 hold('bj',v=>tb.j=v);hold('bb',v=>tb.b=v);hold('bd',v=>tb.d=v);hold('br',v=>tb.r=v?1:0);
 $('bc').addEventListener('pointerdown',()=>toggleBallCam());
 // ---------- mando (PS4 / PS5 / Xbox, mapeo estándar)
@@ -1255,7 +1255,7 @@ const TRAINING={
  backboardpinch:{name:'BACKBOARD PINCH',hint:'Apretá la pelota contra el tablero y aprovechá el rebote hacia adelante.'},
  ceilingpinch:{name:'CEILING PINCH',hint:'Llevá la pelota al techo y presionala con un toque aéreo hacia el arco.'},
  musty:{name:'MUSTY FLICK',hint:'Con la pelota arriba y cerca: saltá y hacé el segundo salto hacia atrás.'},
- aerial:{name:'AÉREO AL ARCO',hint:'Saltá, orientá el auto y usá turbo para pegarle en el aire.'},
+ aerial:{name:'AÉREO AL ARCO',hint:'Celular: tocá SALTO, bajá el joystick para levantar la trompa y mantené TURBO a la vez. Teclado: Espacio + S + Shift.'},
  wave:{name:'WAVE DASH',hint:'Saltá hacia adelante y aterrizá con velocidad para encadenar un wave dash.'}
 };
 function resetTraining(){
