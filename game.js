@@ -13,10 +13,11 @@ const MODEL_NAMES=['Rayo','Bólido','Tanque','Cometa','Furgo','Gladiador','Chisp
 const BOOST_STYLES=[{name:'Fuego',color:0xff962e,secondary:0xffe27a},{name:'Ion',color:0x33aaff,secondary:0x9dedff},{name:'Plasma',color:0xb14dff,secondary:0xff80ed},{name:'Tóxico',color:0x42ed66,secondary:0xc6ff56},{name:'Hielo',color:0x68efff,secondary:0xffffff},{name:'Solar',color:0xffca32,secondary:0xfff6a6},{name:'Rosa',color:0xff4fa1,secondary:0xffafd7},{name:'Sombra',color:0x5c51b6,secondary:0xc4bcff},{name:'Arcoíris',color:0x39dcff,secondary:0xff53b7},{name:'Volcán',color:0xe44728,secondary:0xffb22e},{name:'Neón',color:0xc9ff32,secondary:0x65ff7f},{name:'Galaxia',color:0x4268ff,secondary:0xd977ff}];
 const PROFILE_KEY='ta-profile-v1';
 let progress={level:0,xp:0,unlockedModels:[0],unlockedColors:[0],unlockedBoosts:[0]};
+function xpNeeded(level){return 100+Math.max(0,Math.floor(Number(level)||0))*10;}
 function normalizeProgress(raw){
   const p={level:Math.max(0,Math.min(300,Math.floor(Number(raw?.level)||0))),xp:Math.max(0,Math.floor(Number(raw?.xp)||0)),unlockedModels:Array.isArray(raw?.unlockedModels)?raw.unlockedModels.filter(n=>Number.isInteger(n)&&n>=0&&n<MODEL_NAMES.length):[0],unlockedColors:Array.isArray(raw?.unlockedColors)?raw.unlockedColors.filter(n=>Number.isInteger(n)&&n>=0&&n<COLOR_PALETTE.length):[0],unlockedBoosts:Array.isArray(raw?.unlockedBoosts)?raw.unlockedBoosts.filter(n=>Number.isInteger(n)&&n>=0&&n<BOOST_STYLES.length):[0]};
   if(!p.unlockedModels.includes(0))p.unlockedModels.unshift(0);if(!p.unlockedColors.includes(0))p.unlockedColors.unshift(0);if(!p.unlockedBoosts.includes(0))p.unlockedBoosts.unshift(0);
-  p.level=Math.min(300,p.level);p.xp=p.level>=300?0:p.xp%100;return p;
+  p.level=Math.min(300,p.level);p.xp=p.level>=300?0:p.xp%xpNeeded(p.level);return p;
 }
 try{progress=normalizeProgress(JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}'));localStorage.setItem(PROFILE_KEY,JSON.stringify(progress));}catch(e){progress=normalizeProgress({});}
 function colorUnlockLevel(id){if(id<=0)return 0;return id<BOOST_STYLES.length?MODEL_NAMES.length+2*(id-1):MODEL_NAMES.length+2*(BOOST_STYLES.length-1)+(id-BOOST_STYLES.length);}
@@ -24,8 +25,8 @@ function rewardForLevel(level){if(level>=1&&level<MODEL_NAMES.length)return {typ
 function saveProgress(){try{localStorage.setItem(PROFILE_KEY,JSON.stringify(progress));}catch(e){}updateProfileUI();syncGarageButtons();}
 function progressName(){return (typeof playerName==='string'&&playerName.trim()?playerName.trim():'Tobi').slice(0,18);}
 function updateProfileUI(){
-  const name=progressName(),level=progress.level,ratio=level>=300?100:progress.xp;
-  for(const id of ['profileMenu','profileHud']){const root=$(id);if(!root)continue;const title=root.querySelector('.profile-title'),fill=root.querySelector('.xp-fill'),count=root.querySelector('.xp-count');if(title)title.textContent='NIVEL '+level+' · '+name;if(fill)fill.style.width=ratio+'%';if(count)count.textContent=level>=300?'NIVEL MÁXIMO · 300':progress.xp+' / 100 XP';}
+  const name=progressName(),level=progress.level,needed=xpNeeded(level),ratio=level>=300?100:progress.xp/needed*100;
+  for(const id of ['profileMenu','profileHud']){const root=$(id);if(!root)continue;const title=root.querySelector('.profile-title'),fill=root.querySelector('.xp-fill'),count=root.querySelector('.xp-count');if(title)title.textContent='NIVEL '+level+' · '+name;if(fill)fill.style.width=ratio+'%';if(count)count.textContent=level>=300?'NIVEL MÁXIMO · 300':progress.xp+' / '+needed+' XP';}
 }
 function chooseDifficulty(match){
   let lo,hi;if(progress.level<10){lo=0;hi=1;}else if(progress.level<20){lo=1;hi=2;}else if(progress.level<40){lo=3;hi=4;}else if(progress.level<80){lo=4;hi=5;}else if(progress.level<120){lo=5;hi=6;}else if(progress.level<180){lo=6;hi=7;}else{lo=7;hi=8;}
@@ -35,7 +36,7 @@ function chooseDifficulty(match){
 function awardXP(amount){
   amount=Math.max(0,Math.floor(Number(amount)||0));if(!amount||progress.level>=300)return null;
   progress.xp+=amount;let reward=null,leveled=[];
-  while(progress.xp>=100&&progress.level<300){progress.xp-=100;progress.level++;const got=rewardForLevel(progress.level);if(got){if(got.type==='auto'&&!progress.unlockedModels.includes(got.id))progress.unlockedModels.push(got.id);if(got.type==='color'&&!progress.unlockedColors.includes(got.id))progress.unlockedColors.push(got.id);if(got.type==='boost'&&!progress.unlockedBoosts.includes(got.id))progress.unlockedBoosts.push(got.id);leveled.push(got);reward=got;}}
+  while(progress.level<300&&progress.xp>=xpNeeded(progress.level)){progress.xp-=xpNeeded(progress.level);progress.level++;const got=rewardForLevel(progress.level);if(got){if(got.type==='auto'&&!progress.unlockedModels.includes(got.id))progress.unlockedModels.push(got.id);if(got.type==='color'&&!progress.unlockedColors.includes(got.id))progress.unlockedColors.push(got.id);if(got.type==='boost'&&!progress.unlockedBoosts.includes(got.id))progress.unlockedBoosts.push(got.id);leveled.push(got);reward=got;}}
   if(progress.level>=300)progress.xp=0;saveProgress();
   return {xp:amount,level:progress.level,reward,leveled};
 }
