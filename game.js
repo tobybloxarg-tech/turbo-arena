@@ -439,7 +439,7 @@ function attachWall(c,kind,fromUp){
   fwd.projectOnPlane(c.wallUp);if(fwd.lengthSq()<0.01)fwd.set(0,1,0).projectOnPlane(c.wallUp);
   fwd.normalize();
   c.wallForward.copy(fwd);c.v.copy(fwd).multiplyScalar(sp);c.wallJump=false;c.wallT=0;
-  c.p.y=Math.max(c.p.y,carFloorY(c)+0.08);
+  c.p.y=Math.max(c.p.y,0.92);
 }
 function leaveWall(c,pos){
   const f=c.wallForward;if(Math.abs(f.x)+Math.abs(f.z)>0.05)c.yaw=Math.atan2(f.x,f.z);
@@ -466,21 +466,21 @@ function stepWallCar(c,dt){
   const turn=-i.x*2.2*dt,rot=new THREE.Quaternion().setFromAxisAngle(c.wallUp,turn);c.wallForward.applyQuaternion(rot).projectOnPlane(c.wallUp).normalize();
   const accel=i.boost&&c.boost>0;let speed=c.v.dot(c.wallForward);
   speed+=i.y*(accel?42:24)*dt;if(accel){spendBoost(c,33*dt);}
-  if(Math.abs(i.y)<0.05)speed*=Math.exp(-0.45*dt);
-  speed=Math.max(-18,Math.min(accel?46:32+14*boostSpeedRatio(c),speed));if(c.wallT<0.6&&speed<14)speed=14;
+  if(Math.abs(i.y)<0.05)speed*=Math.exp(-1.1*dt);
+  speed=Math.max(-18,Math.min(accel?46:32+14*boostSpeedRatio(c),speed));
   const grav=new THREE.Vector3(0,-G*0.6,0).projectOnPlane(c.wallUp);
   c.v.copy(c.wallForward).multiplyScalar(speed).addScaledVector(grav,dt);
   c.p.addScaledVector(c.v,dt);
   if(c.wall==='x+'||c.wall==='x-'){
     c.p.x=c.wall==='x+'?W-1.25:-W+1.25;
-    if(c.p.y<carFloorY(c)+0.05){leaveWall(c,'air');}
+    if(c.p.y<0.88){leaveWall(c,'air');}
     else if(c.p.y+carVerticalBounds(c).top>H-0.04){c.p.y=H-carVerticalBounds(c).top-0.04;leaveWall(c,'air');c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);}
     c.p.z=Math.max(-L+1.5,Math.min(L-1.5,c.p.z));
   }else if(c.wall==='z+'||c.wall==='z-'){
     c.p.z=c.wall==='z+'?L-1.25:-L+1.25;
     if(Math.abs(c.p.x)<GW+1){const zp=c.wall==='z+';leaveWall(c,'air');c.p.z=zp?L-1.5:-L+1.5;c.v.z+=zp?-4:4;}
     c.p.x=Math.max(-W+1.5,Math.min(W-1.5,c.p.x));
-    if(c.p.y<carFloorY(c)+0.05){leaveWall(c,'air');}
+    if(c.p.y<0.88){leaveWall(c,'air');}
     else if(c.p.y+carVerticalBounds(c).top>H-0.04){c.p.y=H-carVerticalBounds(c).top-0.04;leaveWall(c,'air');c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);}
   }else{
     leaveWall(c,'air');c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);
@@ -923,6 +923,7 @@ function carBall(c){
   const df=tv3.copy(loc).sub(cl);let d=df.length();
   if(d>=BR+0.2)c.flipResetLock=false;
   if(d<BR){
+    const ballWasOnFloor=ball.p.y<=BR+0.12;
     if(d<1e-4){df.set(0,1,0);d=0;}else df.divideScalar(d);
     df.applyQuaternion(q);
     ball.p.addScaledVector(df,BR-d);
@@ -978,8 +979,9 @@ function carBall(c){
         if(closing>12){pinchName='BACKBOARD PINCH';pinchDir=new THREE.Vector3(0,0,ownDir);}
       }else if(ball.p.y>H-BR-1.1&&c.p.y>H-5&&c.v.length()>12){
         closing=c.v.length();pinchName='CEILING PINCH';pinchDir=new THREE.Vector3(c.v.x, -Math.abs(c.v.y)-8, ownDir*18).normalize();
-      }else if(ball.p.y<BR+0.2&&c.ground&&c.v.length()>30&&(cur.training==='groundpinch'||Math.abs(c.v.z)>27)){
-        closing=c.v.length();pinchName='GROUND PINCH';pinchDir=new THREE.Vector3(c.v.x*0.18,0,ownDir).normalize();
+      }else if(ballWasOnFloor&&!c.ground&&!c.wall&&c.p.y>ball.p.y+0.25&&impactNormal.y<-0.35&&c.v.y<-4&&-vn>8){
+        // La pelota está comprimida hacia el suelo por un impacto descendente del auto.
+        closing=Math.min(c.v.length(),-vn);pinchName='GROUND PINCH';pinchDir=new THREE.Vector3(c.v.x*0.18,0,ownDir).normalize();
       }
       if(pinchDir){
         // Asistencia de puntería de pinch: orientar el disparo al arco rival,
@@ -1269,7 +1271,7 @@ const upd=(dt)=>{
   if(state==='play'||state==='goal'||state==='count'){
     pathT-=dt;if(pathT<=0){pathT=0.1;predictBall();}
     const frozen=state==='count';
-    const sub=2,sdt=dt/sub;
+    const sub=4,sdt=dt/sub;
     for(let s=0;s<sub;s++){
       for(const c of cars){if(!c.human&&!c.remote)botAI(c,sdt);else if(c.remote){if(lanInputAge>0.20)Object.assign(c.in,{x:0,y:0,jump:false,boost:false,drift:false,roll:0});else Object.assign(c.in,lanRemoteInput);}
         if(c.fly>0){c.fly-=sdt;c.in.x=c.in.y=c.in.roll=0;c.in.jump=c.in.boost=c.in.drift=false;}
