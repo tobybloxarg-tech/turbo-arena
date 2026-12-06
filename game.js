@@ -171,6 +171,29 @@ function startLanMatch(role,startInfo=null){
   if(role==='host'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'start',name:playerName||'Anfitrión',color:cfg.color,model:cfg.model,map:selectedMap}));
   if(role==='client'&&startInfo){const hostCar=cars.find(c=>c.team===0&&c!==human);if(hostCar){setCarName(hostCar,startInfo.name||'Anfitrión');setCarAppearance(hostCar,startInfo.color,startInfo.model);}}
 }
+let chatBotTimer=20,chatSeq=0;const chatSeen=new Set();
+function addChatLine(record){
+  if(!record||typeof record.text!=='string'||!record.text.trim())return;
+  if(record.id&&chatSeen.has(record.id))return;if(record.id)chatSeen.add(record.id);
+  const log=$('chatLog'),line=document.createElement('div'),name=document.createElement('span');line.className='chat-line';name.className='chat-name';name.textContent=(String(record.name||'Jugador').slice(0,18))+': ';line.append(name,document.createTextNode(String(record.text).slice(0,100)));log.appendChild(line);while(log.children.length>35)log.firstElementChild.remove();log.scrollTop=log.scrollHeight;
+}
+function deliverChat(text,quick=false,name=playerName,id=null){
+  text=String(text||'').trim().slice(0,100);if(!text)return;
+  const record={id:id||('chat-'+Date.now()+'-'+(++chatSeq)+'-'+Math.random().toString(36).slice(2,7)),name:String(name||'Jugador').slice(0,18),text,quick:!!quick};addChatLine(record);
+  if(lanGameStarted&&window.LanBridge&&(lanRole==='host'||lanRole==='client'))window.LanBridge.send(JSON.stringify({type:'chat',chat:record}));
+}
+function setChatOpen(open){$('chatPanel').classList.toggle('hid',!open);$('chatToggle').setAttribute('aria-expanded',String(open));}
+$('chatToggle').addEventListener('click',()=>setChatOpen($('chatPanel').classList.contains('hid')));
+$('chatClose').addEventListener('click',()=>setChatOpen(false));
+$('chatQuick').addEventListener('click',e=>{const b=e.target.closest('[data-chat]');if(b)deliverChat(b.dataset.chat,true);});
+$('chatForm').addEventListener('submit',e=>{e.preventDefault();const input=$('chatInput');deliverChat(input.value,false);input.value='';input.blur();});
+function updateBotChat(dt){
+  if(!cur.mode||state!=='play'||lanRole==='client')return;
+  chatBotTimer-=dt;if(chatBotTimer>0)return;
+  const bots=cars.filter(c=>!c.human&&!c.remote);if(!bots.length){chatBotTimer=12;return;}
+  const bot=bots[Math.floor(Math.random()*bots.length)],phrases=['¡Buen partido!','¡Qué buena atajada!','¡Buen pase!','¡Gol!','¡Buena!','¡Gracias!','¡Hola!','¡Vamos!'];
+  deliverChat(phrases[Math.floor(Math.random()*phrases.length)],true,bot.playerName||'Bot');chatBotTimer=18+Math.random()*24;
+}
 window.onLanEvent=raw=>{
   let d;try{d=typeof raw==='string'?JSON.parse(raw):raw;}catch(e){return;}
   if(d.type==='rooms'){if(state==='menu'&&$('lanPanel')&&!$('lanPanel').classList.contains('hid'))showLanRooms(d.rooms||[]);return;}
@@ -179,6 +202,7 @@ window.onLanEvent=raw=>{
   if(d.type==='peerJoined'){if(lanRole==='host'&&!lanGameStarted){$('lanStatus').textContent='¡Tu amigo se unió! Voten el mapa…';beginMapVote({mode:2,dur:300,lan:true},{host:true});}return;}
   if(d.type==='message'){
     const m=d.data||{};
+    if(m.type==='chat'&&m.chat){addChatLine(m.chat);if(lanRole==='host'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'chat',chat:m.chat}));return;}
     if(m.type==='mapVoteStart'&&lanRole==='client'){beginMapVote({mode:2,dur:300,lan:true},{client:true,data:m});return;}
     if(m.type==='mapVote'&&lanRole==='host'&&voteActive){voteRemoteBallot=voteCandidates.some(x=>x.id===m.map)?m.map:null;renderMapVote();broadcastMapVote();return;}
     if(m.type==='mapVoteState'&&lanRole==='client'&&voteActive){voteHostBallot=m.host||null;botVotesShown=Math.min(botBallots.length,m.shown|0);renderMapVote();return;}
@@ -711,7 +735,7 @@ function spawnPos(c,i,n){
   c.v.set(0,0,0);c.yaw=c.team===0?0:Math.PI;c.pitch=c.roll=0;c.wall=null;c.landingSettle=0;c.turtleT=0;c.groundPitchV=0;c.groundRollV=0;c.airTiltDt=0;c.p.y=carFloorY(c);c.wallUp.set(0,1,0);c.ground=true;c.turtle=false;c.recovering=false;c.waveDashPending=false;c.waveDashT=0;c.jumps=0;c.flip=0;c.flipResetLock=false;c.jumpHoldActive=false;c.jumpHoldT=0;c.fAge=99;c.lastJumpTap=0;c.mustyUntil=0;c.pinchT=0;c.boost=33;c.boostCarry=0;c.supersonic=false;c.supersonicT=0;c.dead=0;c.fly=0;c.g.visible=true;if(c.shadow)c.shadow.visible=true;
 }
 function newMatch(){
-  cars.forEach(c=>removeCar(c));cars.length=0;
+  cars.forEach(c=>removeCar(c));cars.length=0;chatSeen.clear();chatBotTimer=18+Math.random()*12;setChatOpen(false);$('chatLog').innerHTML='<div class="chat-line">Usá frases rápidas o escribí un mensaje.</div>';
   const n=cur.mode||1;
   // En partidos normales, el equipo del jugador se sortea al arrancar.
   // LAN mantiene a los dos humanos juntos en el equipo azul.
@@ -1399,7 +1423,7 @@ function goal(team){
 let showCar=null,menuT=0;
 function buildShow(){if(showCar){removeCar(showCar);}showCar=makeCar(0,true,0,cfg.color,cfg.model);showCar.p.set(0,0.7,0);showCar.g.position.copy(showCar.p);}
 function showMenu(res){
-  voteActive=false;pendingMatch=null;
+  setChatOpen(false);$('chatToggle').classList.add('hid');voteActive=false;pendingMatch=null;
   if(lanRole&&window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;
   $('rs').classList.add('hid');cars.forEach(c=>removeCar(c));cars.length=0;human=null;state='menu';window.__menu=true;ballCam=true;
   ball.p.set(14,BR,-6);ball.v.set(0,0,0);ball.m.position.copy(ball.p);
@@ -1417,7 +1441,7 @@ function end(){
   if(lanRole==='host')sendLanSnapshot(1);
 }
 function showResult(title,sub,col,win,label,fn){
-  cars.forEach(c=>removeCar(c));cars.length=0;human=null;state='result';window.__menu=false;if(lanRole==='host')sendLanSnapshot(1);
+  setChatOpen(false);$('chatToggle').classList.add('hid');cars.forEach(c=>removeCar(c));cars.length=0;human=null;state='result';window.__menu=false;if(lanRole==='host')sendLanSnapshot(1);
   camera.clearViewOffset();
   ball.p.set(16,BR,-8);ball.v.set(0,0,0);ball.m.position.copy(ball.p);
   buildShow();msg('');
@@ -1502,7 +1526,7 @@ function startGame(m){
   if(m.mode&& !m.training)m.diff=chooseDifficulty(m);xpAwarded=false;
   $('rs').classList.add('hid');cur=m;if(!m.t)tourney=null;if(showCar){removeCar(showCar);showCar=null;}
   camera.clearViewOffset();window.__menu=false;
-  $('menu').classList.add('hid');$('hud').classList.remove('hid');
+  $('menu').classList.add('hid');$('hud').classList.remove('hid');setChatOpen(false);$('chatToggle').classList.remove('hid');
   ['stick','bj','bb','bd','bc','br','pz'].forEach(x=>$(x).classList.remove('hid'));$('trreset').classList.toggle('hid',!m.training);$('trinfo').classList.toggle('hid',!m.training);msg('');newMatch();if(m.training)resetTraining();
 }
 let pauseReturnState='play';
@@ -1528,6 +1552,7 @@ const upd=(dt)=>{
   if(state==='end'&&!(lanRole==='client'&&lanGameStarted)){endWait-=dt;if(endWait<=0){completeMatch();return;}}
   if(state==='mapVote'){voteElapsed=Math.min(voteDuration,voteElapsed+dt);while(botVoteQueue.length&&botVoteQueue[0].at<=voteElapsed){botVoteQueue.shift();botVotesShown++;renderMapVote();if(lanRole==='host')broadcastMapVote();}renderMapVote();if(voteElapsed>=voteDuration){if(lanRole==='client')renderMapVote();else finishMapVote();}return;}
   if(state==='menu'||state==='paused')return;
+  updateBotChat(dt);
   if(lanRole==='host'&&lanRemote){lanInputAge+=dt;if(lanInputAge>0.20){lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0};Object.assign(lanRemote.in,lanRemoteInput);}}
   if(lanRole==='client'&&lanGameStarted){readHuman();if(lanRole==='client'&&lanGameStarted){sendLanInput(dt);$('spd').textContent=Math.round(human.v.length()*3.6)+' km/h';drawBoost();}return;}
   readHuman();
