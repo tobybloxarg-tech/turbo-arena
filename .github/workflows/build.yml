@@ -28,13 +28,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: TurboArena-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/launcher/build/outputs/apk/debug/launcher-debug.apk
       - name: Release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk TurboArena.apk
+          cp android/launcher/build/outputs/apk/debug/launcher-debug.apk Launcher.apk
           gh release delete latest -y --cleanup-tag || true
           python3 -c 'import hashlib,json,os; h=lambda p: hashlib.sha256(open(p,"rb").read()).hexdigest(); json.dump({"commit":os.environ["GITHUB_SHA"],"native_sha256":os.environ["TA_NATIVE_HASH"],"html_sha256":h("index.html"),"js_sha256":h("game.js")},open("update.json","w"))'
-          gh release create latest TurboArena.apk update.json --target "$GITHUB_SHA" --title "Turbo Arena APK" --notes "APK listo para instalar"
+          gh release create latest TurboArena.apk Launcher.apk update.json --target "$GITHUB_SHA" --title "Turbo Arena APK" --notes "APK listo para instalar"
