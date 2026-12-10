@@ -8,7 +8,7 @@ cat > settings.gradle <<'X'
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = "TurboArena"
-include ':app'
+include ':app', ':launcher'
 X
 cat > build.gradle <<'X'
 plugins { id 'com.android.application' version '8.2.2' apply false }
@@ -32,6 +32,7 @@ X
 cat > app/src/main/AndroidManifest.xml <<'X'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries><package android:name="com.turboarena.launcher" /></queries>
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
   <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
@@ -45,6 +46,81 @@ cat > app/src/main/AndroidManifest.xml <<'X'
 X
 cat > app/src/main/res/values/styles.xml <<'X'
 <resources><style name="AppTheme" parent="Theme.AppCompat.NoActionBar"><item name="android:windowFullscreen">true</item><item name="android:windowBackground">@android:color/black</item></style></resources>
+X
+mkdir -p launcher/src/main/java/com/turboarena/launcher launcher/src/main/res/values
+cat > launcher/build.gradle <<'X'
+plugins { id 'com.android.application' }
+android {
+  namespace 'com.turboarena.launcher'
+  compileSdk 34
+  defaultConfig { applicationId 'com.turboarena.launcher'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+X
+cat > launcher/src/main/AndroidManifest.xml <<'X'
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries><package android:name="com.turboarena.game" /></queries>
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:label="Turbo Arena Launcher" android:theme="@style/LauncherTheme" android:usesCleartextTraffic="false">
+    <activity android:name=".LauncherActivity" android:exported="true" android:screenOrientation="sensorLandscape">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+  </application>
+</manifest>
+X
+cat > launcher/src/main/res/values/styles.xml <<'X'
+<resources><style name="LauncherTheme" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:colorAccent">#39d9ff</item><item name="android:statusBarColor">#06101c</item><item name="android:navigationBarColor">#06101c</item><item name="android:windowLightStatusBar">false</item></style></resources>
+X
+cat > launcher/src/main/java/com/turboarena/launcher/LauncherActivity.java <<'X'
+package com.turboarena.launcher;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+public class LauncherActivity extends Activity {
+  private static final String GAME = "com.turboarena.game";
+  private static final String GAME_APK = "https://github.com/tobybloxarg-tech/turbo-arena/releases/download/latest/TurboArena.apk";
+
+  @Override public void onCreate(Bundle state) {
+    super.onCreate(state);
+    getWindow().getDecorView().setSystemUiVisibility(0);
+    LinearLayout root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+    root.setGravity(Gravity.CENTER);
+    root.setPadding(32, 24, 32, 24);
+    root.setBackgroundColor(Color.rgb(5, 15, 29));
+    TextView title = new TextView(this);
+    title.setText("TURBO ARENA"); title.setTextColor(Color.WHITE); title.setTextSize(32);
+    title.setTypeface(Typeface.DEFAULT, Typeface.BOLD); title.setGravity(Gravity.CENTER);
+    TextView subtitle = new TextView(this);
+    subtitle.setText("LAUNCHER OFICIAL"); subtitle.setTextColor(Color.rgb(91, 225, 255)); subtitle.setTextSize(15);
+    subtitle.setGravity(Gravity.CENTER); subtitle.setPadding(0, 10, 0, 30);
+    Button play = new Button(this); play.setText("INICIAR JUEGO"); play.setTextSize(18);
+    play.setOnClickListener(v -> launchGame());
+    root.addView(title); root.addView(subtitle); root.addView(play, new LinearLayout.LayoutParams(-2, -2));
+    setContentView(root);
+  }
+
+  private void launchGame() {
+    Intent game = getPackageManager().getLaunchIntentForPackage(GAME);
+    if (game != null) { game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(game); return; }
+    new AlertDialog.Builder(this).setTitle("Instalá Turbo Arena")
+      .setMessage("Todavía no está instalado el juego. Descargalo e instalalo para poder iniciarlo desde este launcher.")
+      .setCancelable(false)
+      .setPositiveButton("Descargar juego", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(GAME_APK))))
+      .setNegativeButton("Cancelar", null).show();
+  }
+}
 X
 cat > app/src/main/java/com/turboarena/game/MainActivity.java <<'X'
 package com.turboarena.game;
@@ -97,6 +173,8 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
   private WebView web;
   private TextView status;
+  private boolean waitingForLauncher = false;
+  private AlertDialog launcherDialog;
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private final LanBridge lan = new LanBridge();
   private static final String MANIFEST = "https://github.com/tobybloxarg-tech/turbo-arena/releases/download/latest/update.json";
@@ -105,6 +183,11 @@ public class MainActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    if (!isLauncherInstalled()) {
+      waitingForLauncher = true;
+      showLauncherRequired();
+      return;
+    }
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
     if (!BuildConfig.TA_BUILD_ID.equals(getPreferences(MODE_PRIVATE).getString("baseBuild", ""))) {
       getPreferences(MODE_PRIVATE).edit().remove("gameVersion").putString("baseBuild", BuildConfig.TA_BUILD_ID).commit();
@@ -144,6 +227,30 @@ public class MainActivity extends Activity {
     });
     web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
     checkForUpdate();
+  }
+
+  @Override protected void onResume() {
+    super.onResume();
+    if (waitingForLauncher) {
+      if (isLauncherInstalled()) { waitingForLauncher = false; recreate(); }
+      else if (launcherDialog == null || !launcherDialog.isShowing()) showLauncherRequired();
+    }
+  }
+
+  private void showLauncherRequired() {
+    launcherDialog = new AlertDialog.Builder(this).setTitle("Necesitás Turbo Arena Launcher")
+      .setMessage("Para iniciar Turbo Arena tenés que instalar el launcher. Android te va a pedir confirmar la descarga e instalación.")
+      .setCancelable(false)
+      .setPositiveButton("Descargar launcher", (d, w) -> {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tobybloxarg-tech/turbo-arena/releases/download/latest/Launcher.apk"))); }
+        catch (Exception e) { showLauncherRequired(); }
+      })
+      .setNegativeButton("Salir", (d, w) -> finish()).show();
+  }
+
+  private boolean isLauncherInstalled() {
+    try { getPackageManager().getPackageInfo("com.turboarena.launcher", 0); return true; }
+    catch (Exception e) { return false; }
   }
 
   private void checkForUpdate() {
