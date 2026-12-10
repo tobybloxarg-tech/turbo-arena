@@ -47,7 +47,7 @@ X
 cat > app/src/main/res/values/styles.xml <<'X'
 <resources><style name="AppTheme" parent="Theme.AppCompat.NoActionBar"><item name="android:windowFullscreen">true</item><item name="android:windowBackground">@android:color/black</item></style></resources>
 X
-mkdir -p launcher/src/main/java/com/turboarena/launcher launcher/src/main/res/values
+mkdir -p launcher/src/main/java/com/turboarena/launcher launcher/src/main/res/values launcher/src/main/res/drawable-nodpi
 cat > launcher/build.gradle <<'X'
 plugins { id 'com.android.application' }
 android {
@@ -69,6 +69,7 @@ cat > launcher/src/main/AndroidManifest.xml <<'X'
   </application>
 </manifest>
 X
+cp ../turbo-arena-icon.webp launcher/src/main/res/drawable-nodpi/arena_photo.webp
 cat > launcher/src/main/res/values/styles.xml <<'X'
 <resources><style name="LauncherTheme" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:colorAccent">#39d9ff</item><item name="android:statusBarColor">#06101c</item><item name="android:navigationBarColor">#06101c</item><item name="android:windowLightStatusBar">false</item></style></resources>
 X
@@ -86,6 +87,7 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.ImageView;
 
 public class LauncherActivity extends Activity {
   private static final String GAME = "com.turboarena.game";
@@ -102,12 +104,17 @@ public class LauncherActivity extends Activity {
     TextView title = new TextView(this);
     title.setText("TURBO ARENA"); title.setTextColor(Color.WHITE); title.setTextSize(32);
     title.setTypeface(Typeface.DEFAULT, Typeface.BOLD); title.setGravity(Gravity.CENTER);
+    ImageView photo = new ImageView(this);
+    photo.setImageResource(R.drawable.arena_photo);
+    photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    int photoPx = Math.round(90 * getResources().getDisplayMetrics().density);
+    LinearLayout.LayoutParams photoSize = new LinearLayout.LayoutParams(photoPx, photoPx);
     TextView subtitle = new TextView(this);
     subtitle.setText("LAUNCHER OFICIAL"); subtitle.setTextColor(Color.rgb(91, 225, 255)); subtitle.setTextSize(15);
     subtitle.setGravity(Gravity.CENTER); subtitle.setPadding(0, 10, 0, 30);
     Button play = new Button(this); play.setText("INICIAR JUEGO"); play.setTextSize(18);
     play.setOnClickListener(v -> launchGame());
-    root.addView(title); root.addView(subtitle); root.addView(play, new LinearLayout.LayoutParams(-2, -2));
+    root.addView(photo, photoSize); root.addView(title); root.addView(subtitle); root.addView(play, new LinearLayout.LayoutParams(-2, -2));
     setContentView(root);
   }
 
