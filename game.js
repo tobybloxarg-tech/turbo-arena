@@ -1277,7 +1277,7 @@ function stepCar(c,dt){
   // mesh
   c.g.position.copy(c.p);carQ(c);c.g.quaternion.copy(quat);
   if(c.shadow){const h=Math.max(0,c.p.y-0.7);c.shadow.position.set(c.p.x,0.075,c.p.z);c.shadow.scale.set(2.4+h*0.09,3.8+h*0.12,1);c.shadow.material.opacity=Math.max(0.06,0.68-h*0.018);}
-  const speedNow=c.v.length(),isSupersonic=speedNow>=48;if(isSupersonic&&!c.supersonic){award(c,'¡SUPERSÓNICO!',20,'#75f5ff');if(effectsOn)sonicBurst(c);if(c.human)sfxWhoosh(1650,0.24,0.18);}c.supersonic=isSupersonic;if(isSupersonic){c.supersonicT=(c.supersonicT||0)-dt;if(c.supersonicT<=0){c.supersonicT=0.045;supersonicTrail(c);}}
+  const speedNow=c.v.length(),isSupersonic=speedNow>=48;if(isSupersonic&&!c.supersonic){if(effectsOn)sonicBurst(c);if(c.human)sfxWhoosh(1650,0.24,0.18);}c.supersonic=isSupersonic;if(isSupersonic){c.supersonicT=(c.supersonicT||0)-dt;if(c.supersonicT<=0){c.supersonicT=0.045;supersonicTrail(c);}}
   c.fl.visible=accel;if(accel){c.fl.scale.y=0.8+Math.random()*0.6;trail(c);}
 }
 function carBall(c){
@@ -1713,7 +1713,7 @@ const upd=(dt)=>{
   for(const p of pads){p.m.rotation.y+=dt*1.4;p.ring.rotation.z+=dt*0.8;const pulse=1+Math.sin(performance.now()*0.004+p.x*0.1+p.z*0.1)*0.07;p.ring.scale.setScalar(pulse);p.core.rotation.y+=dt*1.8;p.core.rotation.x+=dt*0.6;}
   if(trkT>0){trkT-=dt;if(trkT<0.5)$('trk').style.opacity=Math.max(0,trkT/0.5);}if(boostToastTimer>0){boostToastTimer-=dt;if(boostToastTimer<=0)$('boostToast').classList.remove('show');}
   $('sb').textContent=score[0];$('so').textContent=score[1];$('tm').textContent=cur.mode?(overtime?'+OT':fmt(timeLeft)):'∞';$('tm').classList.toggle('urgent',!!cur.mode&&!overtime&&timeLeft<=10);
-  const sp=human.v.length();const kmh=Math.round(sp*3.6);$('spd').textContent=kmh+' km/h'+(sp>=48?'  ·  SUPERSÓNICO':'');$('spd').classList.toggle('supersonic',sp>=48);drawBoost();
+  const sp=human.v.length();const kmh=Math.round(sp*3.6);$('spd').textContent=kmh+' km/h';$('spd').classList.toggle('supersonic',sp>=48);drawBoost();
   if(engG&&!muted){engG.gain.value=0.025+(human.in.boost?0.03:0);eng.frequency.value=50+sp*4;}else if(engG)engG.gain.value=0;
   if(bG){const bo=!muted&&human.in.boost&&human.boost>0&&(state==='play'||state==='count');bG.gain.value+=((bo?0.28:0)-bG.gain.value)*0.25;}
   sendLanSnapshot(dt);
