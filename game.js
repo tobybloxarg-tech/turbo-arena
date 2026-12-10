@@ -1202,8 +1202,8 @@ function stepCar(c,dt){
     if(Math.abs(th)<0.05)vf*=Math.exp(-0.9*dt);
     if(accel){vf+=40*dt;spendBoost(c,33*dt);}
     const max=accel?52:28+18*boostSpeedRatio(c);vf=Math.max(-20,Math.min(max,vf));
-    vr*=i.drift?Math.exp(-1.6*dt):Math.exp(-12*dt);
-    const tr=Math.max(2.2,5.2-Math.abs(vf)/14)*(i.drift?1.7:1);
+    vr*=i.drift?Math.exp(-2.4*dt):Math.exp(-14*dt);
+    const tr=Math.max(2.2,5.2-Math.abs(vf)/14)*(i.drift?1.9:1);
     c.yaw-=i.x*tr*Math.max(-1,Math.min(1,vf/6))*dt;
     c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=carFloorY(c);
     stepGroundTilt(c,dt);c.flip=0;
@@ -1233,7 +1233,9 @@ function stepCar(c,dt){
     else if(c.flip>0&&c.fdz>0&&c.fT>0.06&&c.fT<0.35&&i.y< -0.6){c.flip=0;c.waveDashPending=false;award(c,'FLIP CANCEL',10,'#9cecff');}
     else if(c.flip>0){c.flip-=dt;c.pitch+=c.fdz*12.5*dt;c.roll+=c.fdx*12.5*dt;}
     else if(c.fly>0){c.pitch+=c.spin.x*dt;c.roll+=c.spin.z*dt;c.yaw+=c.spin.x*0.4*dt;}
-    else{c.yaw-=i.x*4.6*airSteerSensitivity*dt;c.pitch+=-i.y*4.6*airSteerSensitivity*dt*-1;c.roll+=i.roll*5.5*airRollSensitivity*dt;}
+    else{c.yaw-=i.x*4.6*airSteerSensitivity*dt;c.pitch-=i.y*4.6*airSteerSensitivity*dt;c.roll+=i.roll*5.5*airRollSensitivity*dt;}
+    // El control aéreo también corrige suavemente la trayectoria, no sólo apunta el morro.
+    if(c.flip<=0&&!c.recovering&&c.fly<=0){const rightX=Math.cos(c.yaw),rightZ=-Math.sin(c.yaw);c.v.x+=rightX*i.x*2.2*airSteerSensitivity*dt+Math.sin(c.yaw)*i.y*1.1*dt;c.v.z+=rightZ*i.x*2.2*airSteerSensitivity*dt+Math.cos(c.yaw)*i.y*1.1*dt;}
     if(accel){fwdOf(c,tv);c.v.addScaledVector(tv,35*dt);spendBoost(c,33*dt);}
     if(jp&&c.jumps>0&&c.jt<1.5){
       c.jumps=0;
@@ -1345,9 +1347,9 @@ function carBall(c){
       const sp=c.v.length();
       const pw=Math.min(1,sp/46),pq=pw*pw;
       // Impactos con un poco más de transferencia de velocidad y elevación.
-      ball.v.addScaledVector(df,-(1.12+0.56*pw)*vn);
-      ball.v.addScaledVector(df,sp*(0.06+0.45*pq));
-      ball.v.y+=sp*(0.018+0.23*pq);
+      ball.v.addScaledVector(df,-(1.08+0.48*pw)*vn);
+      ball.v.addScaledVector(df,sp*(0.05+0.38*pq));
+      ball.v.y+=sp*(0.015+0.19*pq);
       // El flick sólo impulsa la pelota si hay contacto real durante el flip.
       if(c.mustyUntil>performance.now()&&c.flip>0){
         ball.v.x+=Math.sin(c.yaw)*14;ball.v.z+=Math.cos(c.yaw)*14;ball.v.y+=9;
@@ -1419,9 +1421,10 @@ function carBall(c){
   }
 }
 function stepBall(dt){
-  ball.v.y-=G*0.9*dt;ball.v.multiplyScalar(1-0.05*dt);if(ball.v.y>26)ball.v.y=26;
+  ball.v.y-=G*dt;ball.v.multiplyScalar(1-0.025*dt);if(ball.v.y>26)ball.v.y=26;
+  if(ball.p.y<=BR+0.04){const rollDrag=Math.exp(-0.42*dt);ball.v.x*=rollDrag;ball.v.z*=rollDrag;}
   ball.p.addScaledVector(ball.v,dt);
-  const e=0.78;
+  const e=0.72;
   if(ball.p.y<BR){ball.p.y=BR;if(ball.v.y<0)ball.v.y*=-0.68;if(Math.abs(ball.v.y)<2)ball.v.y=0;const f=Math.exp(-0.35*dt);ball.v.x*=f;ball.v.z*=f;}
   if(ball.p.y>H-BR){ball.p.y=H-BR;if(ball.v.y>0)ball.v.y*=-e;}
   const az=Math.abs(ball.p.z),sz=Math.sign(ball.p.z);
