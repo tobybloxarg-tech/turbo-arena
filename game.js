@@ -544,20 +544,41 @@ const ball={m:new THREE.Group(),p:new THREE.Vector3(),v:new THREE.Vector3()};
 // Textura de paneles hexagonales inspirada en una pelota clásica de fútbol.
 // Solo cambia la apariencia: radio y física de la pelota quedan iguales.
 function makeFootballTexture(){
-  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#f5f5f0';ctx.fillRect(0,0,canvas.width,canvas.height);
-  const size=57,stepX=128,stepY=99;
-  for(let row=-1;row<7;row++)for(let col=-1;col<10;col++){
-    const cx=col*stepX+(row%2?stepX/2:0),cy=row*stepY;
-    ctx.beginPath();for(let k=0;k<6;k++){const a=Math.PI/3*k+Math.PI/6,x=cx+size*Math.cos(a),y=cy+size*Math.sin(a);if(k===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();
-    const dark=((col+row*2+20)%5===0)||((col*3+row+40)%11===0);
-    ctx.fillStyle=dark?'#20252b':'#f7f7f1';ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#59616a';ctx.stroke();
-    ctx.lineWidth=2;ctx.strokeStyle=dark?'#424a52':'#d3d7d9';ctx.stroke();
+  // 12 pentágonos negros y 20 hexágonos blancos distribuidos sobre una esfera.
+  // Se genera una sola vez; no añade objetos 3D ni archivos externos al APK.
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(canvas.width,canvas.height);
+  const phi=(1+Math.sqrt(5))/2,vertices=[];
+  for(const a of[-1,1])for(const b of[-1,1]){
+    vertices.push(new THREE.Vector3(0,a,b*phi).normalize());
+    vertices.push(new THREE.Vector3(a,b*phi,0).normalize());
+    vertices.push(new THREE.Vector3(b*phi,0,a).normalize());
   }
-  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();return texture;
+  const points=vertices.map(v=>({x:v.x,y:v.y,z:v.z,dark:true}));
+  // Los centros de las 20 caras del icosaedro quedan entre tres vértices vecinos.
+  let minEdge=2;
+  for(let i=0;i<vertices.length;i++)for(let j=i+1;j<vertices.length;j++)minEdge=Math.min(minEdge,vertices[i].distanceTo(vertices[j]));
+  for(let i=0;i<12;i++)for(let j=i+1;j<12;j++)for(let k=j+1;k<12;k++){
+    if(Math.abs(vertices[i].distanceTo(vertices[j])-minEdge)>.001||Math.abs(vertices[j].distanceTo(vertices[k])-minEdge)>.001||Math.abs(vertices[k].distanceTo(vertices[i])-minEdge)>.001)continue;
+    const v=vertices[i].clone().add(vertices[j]).add(vertices[k]).normalize();points.push({x:v.x,y:v.y,z:v.z,dark:false});
+  }
+  const w=canvas.width,h=canvas.height;
+  for(let y=0;y<h;y++){
+    const lat=Math.PI*(y+.5)/h,sy=Math.cos(lat),sr=Math.sin(lat);
+    for(let x=0;x<w;x++){
+      const lon=2*Math.PI*(x+.5)/w,nx=-Math.cos(lon)*sr,nz=Math.sin(lon)*sr;
+      let best=-2,second=-2,id=0;
+      for(let k=0;k<points.length;k++){const p=points[k],dot=nx*p.x+sy*p.y+nz*p.z;if(dot>best){second=best;best=dot;id=k;}else if(dot>second)second=dot;}
+      const seam=best-second<.012,noise=((x*17+y*31)%11)-5;
+      const base=seam?72:points[id].dark?31:239;
+      const n=(y*w+x)*4;image.data[n]=Math.max(0,base+noise);image.data[n+1]=Math.max(0,base+noise+(seam?0:2));image.data[n+2]=Math.max(0,base+noise+(points[id].dark?5:-3));image.data[n+3]=255;
+    }
+  }
+  ctx.putImageData(image,0,0);
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return texture;
 }
 const footballTexture=makeFootballTexture();
-ball.m.add(new THREE.Mesh(new THREE.SphereGeometry(BR,32,24),new THREE.MeshLambertMaterial({map:footballTexture})));
+ball.m.add(new THREE.Mesh(new THREE.SphereGeometry(BR,48,32),new THREE.MeshStandardMaterial({map:footballTexture,roughness:0.82,metalness:0})));
 
 ball.m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
 scene.add(ball.m);
@@ -598,16 +619,29 @@ function makeCar(team,human,role,color,model=0){
   const g=new THREE.Group();const M=MODELS[model]||MODELS[0];
   const paint=new THREE.MeshPhongMaterial({color,shininess:48,specular:0x7183a5});
   const dark=new THREE.MeshLambertMaterial({color:0x151a27});
-  const body=new THREE.Mesh(new THREE.BoxGeometry(M.w,M.h,M.l),paint);body.position.y=-0.1;g.add(body);
+  // Silueta de carrocería baja y aerodinámica, con morro y esquinas redondeadas.
+  const bodyShape=new THREE.Shape();bodyShape.moveTo(-M.w*.40,-M.l*.50);
+  bodyShape.quadraticCurveTo(-M.w*.50,-M.l*.50,-M.w*.50,-M.l*.36);bodyShape.lineTo(-M.w*.50,M.l*.20);
+  bodyShape.quadraticCurveTo(-M.w*.50,M.l*.32,-M.w*.38,M.l*.39);bodyShape.lineTo(-M.w*.25,M.l*.49);
+  bodyShape.quadraticCurveTo(-M.w*.18,M.l*.52,0,M.l*.52);bodyShape.quadraticCurveTo(M.w*.18,M.l*.52,M.w*.25,M.l*.49);
+  bodyShape.lineTo(M.w*.38,M.l*.39);bodyShape.quadraticCurveTo(M.w*.50,M.l*.32,M.w*.50,M.l*.20);
+  bodyShape.lineTo(M.w*.50,-M.l*.36);bodyShape.quadraticCurveTo(M.w*.50,-M.l*.50,M.w*.40,-M.l*.50);bodyShape.closePath();
+  const body=new THREE.Mesh(new THREE.ExtrudeGeometry(bodyShape,{depth:0.52,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:0.07,bevelThickness:0.06}),paint);body.rotation.x=Math.PI/2;body.position.y=0.18;g.add(body);
   // carrocería con capó, paragolpes, faldones y difusor trasero
   const hood=new THREE.Mesh(new THREE.BoxGeometry(M.w*0.78,0.12,M.l*0.34),paint);hood.position.set(0,M.h*0.36,M.l*0.28);g.add(hood);
   const frontB=new THREE.Mesh(new THREE.BoxGeometry(M.w*1.08,0.27,0.32),dark);frontB.position.set(0,-0.29,M.l*0.48);g.add(frontB);
   const rearB=new THREE.Mesh(new THREE.BoxGeometry(M.w*1.08,0.3,0.34),dark);rearB.position.set(0,-0.27,-M.l*0.49);g.add(rearB);
   for(const sx of[-1,1]){const skirt=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.22,M.l*0.58),dark);skirt.position.set(sx*M.w*0.48,-0.32,0);g.add(skirt);}
-  const cabW=M.style==='compact'||M.style==='buggy'?1.38:M.style==='gt'||M.style==='van'?1.82:1.6,cabH=M.style==='interceptor'||M.style==='roadster'?0.5:M.style==='van'?0.86:0.6,cabL=M.style==='rally'||M.style==='buggy'?1.45:M.style==='coupe'||M.style==='roadster'?2.05:M.style==='van'?2.0:1.7;const cab=new THREE.Mesh(new THREE.BoxGeometry(cabW,cabH,cabL),new THREE.MeshLambertMaterial({color:0x111522}));cab.position.set(0,0.5,-0.2);g.add(cab);
-  // cristal delantero y techo con brillo distintivo
-  const glass=new THREE.Mesh(new THREE.BoxGeometry(1.28,0.08,0.72),new THREE.MeshBasicMaterial({color:0x78dfff,transparent:true,opacity:0.72}));glass.position.set(0,0.81,0.32);glass.rotation.x=-0.14;g.add(glass);
-  const roof=new THREE.Mesh(new THREE.BoxGeometry(1.18,0.12,0.72),paint);roof.position.set(0,0.86,-0.23);g.add(roof);
+  const cabW=M.style==='compact'||M.style==='buggy'?1.38:M.style==='gt'||M.style==='van'?1.82:1.6,cabH=M.style==='interceptor'||M.style==='roadster'?0.5:M.style==='van'?0.86:0.6,cabL=M.style==='rally'||M.style==='buggy'?1.45:M.style==='coupe'||M.style==='roadster'?2.05:M.style==='van'?2.0:1.7;
+  // Cabina facetada con parabrisas inclinado y techo más bajo: silueta de auto, no una caja.
+  const cabShape=new THREE.Shape();cabShape.moveTo(-cabL*.5,.22);cabShape.lineTo(-cabL*.40,.22);cabShape.lineTo(-cabL*.22,.22+cabH*.82);cabShape.quadraticCurveTo(-cabL*.16,.22+cabH,cabL*.02,.22+cabH);cabShape.lineTo(cabL*.30,.22+cabH*.88);cabShape.quadraticCurveTo(cabL*.42,.22+cabH*.72,cabL*.5,.22);cabShape.closePath();
+  const cab=new THREE.Mesh(new THREE.ExtrudeGeometry(cabShape,{depth:cabW,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.045,bevelThickness:.035}),new THREE.MeshPhongMaterial({color:0x101724,shininess:95,specular:0x8caec8}));cab.rotation.y=Math.PI/2;cab.position.x=-cabW/2;g.add(cab);
+  // Parabrisas delantero brillante con forma trapezoidal.
+  const windShape=new THREE.Shape();windShape.moveTo(-cabL*.37,.30);windShape.lineTo(-cabL*.21,.22+cabH*.80);windShape.lineTo(-cabL*.04,.22+cabH*.81);windShape.lineTo(-cabL*.12,.34);windShape.closePath();
+  const windshield=new THREE.Mesh(new THREE.ShapeGeometry(windShape),new THREE.MeshBasicMaterial({color:0x70cbe8,transparent:true,opacity:.78,side:THREE.DoubleSide,depthWrite:false}));windshield.rotation.y=Math.PI/2;windshield.position.x=cabW*.5+.006;g.add(windshield);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(cabW*.94,.10,cabL*.34),paint);roof.position.set(0,.22+cabH*.98,-cabL*.12);g.add(roof);
+  // Líneas finas de puertas y panel lateral para dar escala al modelo.
+  for(const sx of[-1,1]){const sill=new THREE.Mesh(new THREE.BoxGeometry(.025,.025,cabL*.48),new THREE.MeshBasicMaterial({color:0xdce8f1,transparent:true,opacity:.32}));sill.position.set(sx*(cabW/2+.012),.17,-.05);g.add(sill);}
   const accent=M.stripe==null?(team===0?0x65caff:0xffc36b):M.stripe;
   const stripeMat=new THREE.MeshBasicMaterial({color:accent});
   for(const sx of[-1,1]){const stripe=new THREE.Mesh(new THREE.BoxGeometry(0.11,0.035,M.l*0.78),stripeMat);stripe.position.set(sx*0.28,M.h*0.48-0.06,0);g.add(stripe);}
