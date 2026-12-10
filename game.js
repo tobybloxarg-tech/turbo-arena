@@ -44,9 +44,9 @@ function awardMatchXP(won){if(!won||xpAwarded)return null;xpAwarded=true;return 
 function toastGoalXP(){const e=$('goalXpToast');if(!e)return;e.textContent='XP +10';e.classList.remove('show');void e.offsetWidth;e.classList.add('show');}
 function describeRewards(r){if(!r)return '';const names=r.leveled.map(x=>x.type==='auto'?'Auto '+x.name:x.type==='color'?'Color '+x.name:x.type==='boost'?'Turbo '+x.name:x.name);return ' · '+(names.length?'RECOMPENSA: '+names.join(', ')+' · ':'')+'Nivel '+r.level;}
 
-const MAPS=[{id:'stadium',name:'ESTADIO NORMAL'},{id:'beach',name:'PLAYA'},{id:'house',name:'ADENTRO DE UNA CASA'},{id:'table',name:'EN UNA MESA DE CASA'}];
-let selectedMap='stadium';try{const sm=localStorage.getItem('ta-map');if(MAPS.some(m=>m.id===sm))selectedMap=sm;}catch(e){}
-let pendingMatch=null,voteCandidates=[],botBallots=[],botVotesShown=0,botVoteQueue=[],voteLocalBallot=null,voteRemoteBallot=null,voteHostBallot=null,voteIsClient=false,voteElapsed=0,voteDuration=10,voteActive=false;
+const MAPS=[{"id":"map-01","name":"ESTADIO SOLAR","base":"stadium","sky":7711190,"fog":12900325,"field":"#2c8c43","field2":"#42a854","accent":4706303,"light":1.25,"family":0,"variant":0},{"id":"map-02","name":"ESTADIO NOCTURNO","base":"stadium","sky":1055554,"fog":3491433,"field":"#145434","field2":"#207044","accent":5552383,"light":1.0,"family":0,"variant":1},{"id":"map-03","name":"ESTADIO AURORA","base":"stadium","sky":5389211,"fog":12756970,"field":"#287a58","field2":"#388c6a","accent":11962879,"light":1.24,"family":0,"variant":2},{"id":"map-04","name":"ESTADIO TORMENTA","base":"stadium","sky":6584460,"fog":9017252,"field":"#39714b","field2":"#4b8055","accent":14084344,"light":1.12,"family":0,"variant":3},{"id":"map-05","name":"ESTADIO DORADO","base":"stadium","sky":14919768,"fog":15779732,"field":"#7b8a38","field2":"#929640","accent":16765803,"light":1.4,"family":0,"variant":4},{"id":"map-06","name":"COSTA TURQUESA","base":"beach","sky":5879769,"fog":11592168,"field":"#ddc18a","field2":"#ead39f","accent":4381178,"light":1.28,"family":1,"variant":0},{"id":"map-07","name":"PLAYA CORAL","base":"beach","sky":1339547,"fog":7389137,"field":"#c5aa76","field2":"#d8bd8a","accent":16742751,"light":1.2,"family":1,"variant":1},{"id":"map-08","name":"PLAYA ATARDECER","base":"beach","sky":15702901,"fog":15975853,"field":"#dbc59c","field2":"#eed9b0","accent":16749419,"light":1.28,"family":1,"variant":2},{"id":"map-09","name":"PLAYA TROPICAL","base":"beach","sky":2730138,"fog":10213574,"field":"#d4bd84","field2":"#e3cf99","accent":5238980,"light":1.34,"family":1,"variant":3},{"id":"map-10","name":"PLAYA LUNA","base":"beach","sky":1387349,"fog":4744068,"field":"#9a9ba5","field2":"#b3b4bd","accent":9819391,"light":1.05,"family":1,"variant":4},{"id":"map-11","name":"SALÓN MODERNO","base":"house","sky":8886188,"fog":12700110,"field":"#8c704f","field2":"#9d805d","accent":16763002,"light":1.04,"family":2,"variant":0},{"id":"map-12","name":"SALA RETRO","base":"house","sky":5717559,"fog":10122848,"field":"#765a44","field2":"#8b6d53","accent":16758120,"light":0.98,"family":2,"variant":1},{"id":"map-13","name":"CASA DE MADERA","base":"house","sky":9221832,"fog":13229023,"field":"#657e55","field2":"#789264","accent":10282239,"light":1.18,"family":2,"variant":2},{"id":"map-14","name":"ÁTICO FUTBOLERO","base":"house","sky":11766370,"fog":14271908,"field":"#956942","field2":"#aa8056","accent":16765834,"light":1.1,"family":2,"variant":3},{"id":"map-15","name":"LIVING LUMINOSO","base":"house","sky":7048605,"fog":12044487,"field":"#60724d","field2":"#77865c","accent":12905932,"light":1.14,"family":2,"variant":4},{"id":"map-16","name":"MESA DE ROBLE","base":"table","sky":8022100,"fog":12101002,"field":"#98643b","field2":"#ad7b4f","accent":16761719,"light":1.12,"family":3,"variant":0},{"id":"map-17","name":"MESA DE PING-PONG","base":"table","sky":5003120,"fog":10134194,"field":"#28605c","field2":"#34736c","accent":7461840,"light":1.06,"family":3,"variant":1},{"id":"map-18","name":"MESA DE CRISTAL","base":"table","sky":9218231,"fog":13030616,"field":"#827c70","field2":"#969084","accent":15004404,"light":1.15,"family":3,"variant":2},{"id":"map-19","name":"MESA GAMER","base":"table","sky":4147287,"fog":9015706,"field":"#254e83","field2":"#37649b","accent":7060735,"light":1.06,"family":3,"variant":3},{"id":"map-20","name":"MESA DE CUMPLEAÑOS","base":"table","sky":13802344,"fog":15190433,"field":"#ad7545","field2":"#bd8d57","accent":16769170,"light":1.2,"family":3,"variant":4},{"id":"map-21","name":"GLACIAR AZUL","base":"stadium","sky":8243179,"fog":14349562,"field":"#dbeef3","field2":"#edf9fa","accent":8579327,"light":1.42,"family":4,"variant":0},{"id":"map-22","name":"NIEVE POLAR","base":"stadium","sky":4284309,"fog":10271705,"field":"#c9e6f4","field2":"#e0f4fa","accent":9625599,"light":1.3,"family":4,"variant":1},{"id":"map-23","name":"PISTA BOREAL","base":"stadium","sky":2373988,"fog":7440305,"field":"#a3c9e1","field2":"#bad9ed","accent":9293823,"light":1.15,"family":4,"variant":2},{"id":"map-24","name":"CUMBRE NEVADA","base":"stadium","sky":8690087,"fog":13490912,"field":"#d1dadd","field2":"#e5edf0","accent":12906751,"light":1.32,"family":4,"variant":3},{"id":"map-25","name":"HIELO CRISTALINO","base":"stadium","sky":12707057,"fog":15399164,"field":"#b8d7e8","field2":"#d2e8f2","accent":15728639,"light":1.48,"family":4,"variant":4},{"id":"map-26","name":"VOLCÁN ROJO","base":"stadium","sky":5712690,"fog":11752517,"field":"#713b30","field2":"#8d4a38","accent":16740159,"light":1.22,"family":5,"variant":0},{"id":"map-27","name":"CRÁTER DE LAVA","base":"stadium","sky":2434356,"fog":6438987,"field":"#4e292c","field2":"#703b32","accent":16729902,"light":1.2,"family":5,"variant":1},{"id":"map-28","name":"ISLA DE CENIZA","base":"stadium","sky":9254173,"fog":14776374,"field":"#a84422","field2":"#c45d27","accent":16756788,"light":1.46,"family":5,"variant":2},{"id":"map-29","name":"MAGMA NOCTURNO","base":"stadium","sky":5713976,"fog":10703433,"field":"#633532","field2":"#83463a","accent":16744018,"light":1.26,"family":5,"variant":3},{"id":"map-30","name":"MONTAÑA ÍGNEA","base":"stadium","sky":7027015,"fog":13931366,"field":"#8c382c","field2":"#a64d31","accent":16763497,"light":1.32,"family":5,"variant":4},{"id":"map-31","name":"NEÓN CYBER","base":"stadium","sky":2104392,"fog":5587056,"field":"#18334e","field2":"#204866","accent":16729055,"light":1.13,"family":6,"variant":0},{"id":"map-32","name":"DISTRITO VIOLETA","base":"stadium","sky":3482459,"fog":7885211,"field":"#233c68","field2":"#315183","accent":7400191,"light":1.17,"family":6,"variant":1},{"id":"map-33","name":"CIRCUITO PIXEL","base":"stadium","sky":1055021,"fog":3360605,"field":"#183f45","field2":"#24605a","accent":6487967,"light":1.12,"family":6,"variant":2},{"id":"map-34","name":"CIUDAD ELÉCTRICA","base":"stadium","sky":2434134,"fog":6048665,"field":"#39255d","field2":"#573477","accent":16761949,"light":1.14,"family":6,"variant":3},{"id":"map-35","name":"ARCADE FUTURISTA","base":"stadium","sky":1257035,"fog":4746897,"field":"#1c4563","field2":"#2d6480","accent":4507647,"light":1.2,"family":6,"variant":4},{"id":"map-36","name":"BOSQUE ESMERALDA","base":"stadium","sky":3629903,"fog":10073226,"field":"#25693c","field2":"#36814b","accent":11724679,"light":1.27,"family":7,"variant":0},{"id":"map-37","name":"CLARO DE LUNA","base":"stadium","sky":1387827,"fog":5400156,"field":"#205438","field2":"#2d7045","accent":12770423,"light":1.03,"family":7,"variant":1},{"id":"map-38","name":"SELVA BRILLANTE","base":"stadium","sky":5143397,"fog":11913893,"field":"#4d7940","field2":"#60934b","accent":15783542,"light":1.3,"family":7,"variant":2},{"id":"map-39","name":"BOSQUE OTOÑAL","base":"stadium","sky":7689020,"fog":12095587,"field":"#795431","field2":"#936b3c","accent":16296531,"light":1.25,"family":7,"variant":3},{"id":"map-40","name":"VALLE SECRETO","base":"stadium","sky":4945261,"fog":10930098,"field":"#366f54","field2":"#4a8b69","accent":8905661,"light":1.28,"family":7,"variant":4},{"id":"map-41","name":"DUNAS DORADAS","base":"stadium","sky":14195282,"fog":15779985,"field":"#b38b4c","field2":"#cba354","accent":16764773,"light":1.43,"family":8,"variant":0},{"id":"map-42","name":"CAÑÓN ROJO","base":"stadium","sky":11032381,"fog":14261353,"field":"#a76d38","field2":"#c18745","accent":16749153,"light":1.3,"family":8,"variant":1},{"id":"map-43","name":"DESIERTO LUNAR","base":"stadium","sky":2432841,"fog":5325414,"field":"#685236","field2":"#816647","accent":11772671,"light":1.08,"family":8,"variant":2},{"id":"map-44","name":"OASIS VERDE","base":"stadium","sky":12094276,"fog":14927485,"field":"#b5a044","field2":"#cabb4e","accent":16769901,"light":1.38,"family":8,"variant":3},{"id":"map-45","name":"ARENA DEL OESTE","base":"stadium","sky":12678213,"fog":14723702,"field":"#8e713b","field2":"#a28b45","accent":16758643,"light":1.35,"family":8,"variant":4},{"id":"map-46","name":"ÓRBITA AZUL","base":"stadium","sky":1190488,"fog":5860251,"field":"#1b4165","field2":"#275781","accent":6153727,"light":1.13,"family":9,"variant":0},{"id":"map-47","name":"ESTACIÓN ESPACIAL","base":"stadium","sky":1120299,"fog":3950439,"field":"#253c60","field2":"#354d78","accent":9551871,"light":1.04,"family":9,"variant":1},{"id":"map-48","name":"LUNA ROJA","base":"stadium","sky":4988486,"fog":9915255,"field":"#3c2456","field2":"#563875","accent":16740559,"light":1.18,"family":9,"variant":2},{"id":"map-49","name":"NEBULOSA VIOLETA","base":"stadium","sky":3156585,"fog":7695280,"field":"#264d6d","field2":"#34708a","accent":8453103,"light":1.2,"family":9,"variant":3},{"id":"map-50","name":"PLANETA ANILLO","base":"stadium","sky":1514066,"fog":5719938,"field":"#41306c","field2":"#5c4488","accent":13667071,"light":1.16,"family":9,"variant":4}];
+let selectedMap='map-01';try{const sm=localStorage.getItem('ta-map');if(MAPS.some(m=>m.id===sm))selectedMap=sm;else if(['stadium','beach','house','table'].includes(sm))selectedMap=MAPS.find(m=>m.base===sm)?.id||selectedMap;}catch(e){}
+let pendingMatch=null,voteCandidates=[],botBallots=[],botVotesShown=0,botVoteQueue=[],voteLocalBallot=null,voteRemoteBallot=null,voteHostBallot=null,voteIsClient=false,voteElapsed=0,voteDuration=10,voteActive=false;let matchSearchActive=false,matchSearchElapsed=0,matchPreviewTime=0,matchSearchData=null,matchIsLanClient=false,matchClientReady=false,searchStartedAt=0,previewStartedAt=0;
 let gameVolume=0.7,effectsVolume=0.8,airSteerSensitivity=1,airRollSensitivity=1,flipResetEnabled=true;
 let cameraDistance=7,cameraHeight=0,cameraAngle=26,cameraFov=95,cameraFollowSpeed=10,cameraSwitchSpeed=8,cameraSensitivity=1,cameraShakeEnabled=true,cameraShakePower=0;
 try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects'),as=Number(localStorage.getItem('ta-air-steer')),ar=Number(localStorage.getItem('ta-air-roll')),fr=localStorage.getItem('ta-flip-reset'),readCam=(key,fallback,lo,hi)=>{const n=Number(localStorage.getItem('ta-cam-'+key));return Number.isFinite(n)&&n>=lo&&n<=hi?n:fallback;};if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));if(as)airSteerSensitivity=Math.max(.5,Math.min(1.5,as));if(ar)airRollSensitivity=Math.max(.5,Math.min(1.5,ar));if(fr!==null)flipResetEnabled=fr!=='0';cameraDistance=readCam('distance',7,7,22);cameraHeight=readCam('height',0,-3,9);cameraAngle=readCam('angle',26,10,55);cameraFov=readCam('fov',95,55,95);cameraFollowSpeed=readCam('follow',10,2,20);cameraSwitchSpeed=readCam('switch',8,2,20);cameraSensitivity=readCam('sensitivity',1,.5,2);const shake=localStorage.getItem('ta-cam-shake');if(shake!==null)cameraShakeEnabled=shake!=='0';}catch(e){}
@@ -102,11 +102,38 @@ function syncGarageButtons(){
   const boostBox=$('boostChoices');if(boostBox){boostBox.replaceChildren();BOOST_STYLES.forEach((style,id)=>{const b=document.createElement('button');b.type='button';b.className='opt boost-choice'+(cfg.boost===id?' on':'')+(progress.unlockedBoosts.includes(id)?'':' locked');b.disabled=!progress.unlockedBoosts.includes(id);b.dataset.boost=String(id);const swatch=document.createElement('i');swatch.style.setProperty('--boost-color','#'+style.color.toString(16).padStart(6,'0'));const name=document.createElement('span');name.textContent=style.name;const lock=document.createElement('small');lock.className='unlock-note';lock.textContent=progress.unlockedBoosts.includes(id)?'DESBLOQUEADO':'🔒 NIVEL '+(MODEL_NAMES.length+2*id-1);b.append(swatch,name,lock);b.addEventListener('click',()=>{if(b.disabled)return;cfg.boost=id;try{localStorage.setItem('ta-boost-style',String(id));}catch(e){}syncGarageButtons();if(state!=='paused')buildShow();});boostBox.appendChild(b);});}
 }
 $('gmd').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b||b.disabled)return;const id=Number(b.dataset.v);if(!progress.unlockedModels.includes(id))return;cfg.model=id;try{localStorage.setItem('ta-car-model',String(id));}catch(e){}syncGarageButtons();if(state!=='paused')buildShow();});
-function panel(id){['pm','pp','pt','pg','po','pausePanel','lanPanel','mapPanel','votePanel'].forEach(p=>$(p).classList.toggle('hid',p!==id));}
+function panel(id){['pm','pp','pt','pg','po','pausePanel','lanPanel','mapPanel','votePanel','searchPanel'].forEach(p=>$(p).classList.toggle('hid',p!==id));}
 function updateMapButtons(){document.querySelectorAll('#mapChoices [data-map]').forEach(b=>b.classList.toggle('on',b.dataset.map===selectedMap));const m=MAPS.find(x=>x.id===selectedMap)||MAPS[0];const e=$('mapSelected');if(e)e.textContent='Mapa elegido: '+m.name;}
-function setArenaMap(id){if(!MAPS.some(m=>m.id===id))id='stadium';selectedMap=id;try{localStorage.setItem('ta-map',id);}catch(e){}applyArenaMap(id);updateMapButtons();}
+function setArenaMap(id){if(!MAPS.some(m=>m.id===id))id=MAPS[0].id;selectedMap=id;try{localStorage.setItem('ta-map',id);}catch(e){}applyArenaMap(id);updateMapButtons();}
+
+function paintMapPreview(canvas,map){
+  if(!canvas||!map)return;const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+  const sky=c.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#'+map.sky.toString(16).padStart(6,'0'));sky.addColorStop(1,'#'+map.fog.toString(16).padStart(6,'0'));c.fillStyle=sky;c.fillRect(0,0,w,h);
+  const accent='#'+map.accent.toString(16).padStart(6,'0');c.fillStyle=accent;c.globalAlpha=.72;c.beginPath();c.arc(w*.78,h*.22,Math.min(w,h)*.10,0,7);c.fill();c.globalAlpha=1;
+  c.fillStyle='rgba(6,13,27,.4)';for(let k=0;k<9;k++){const x=k*w/8;c.beginPath();c.moveTo(x,h*.46);c.lineTo(x+w*.09,h*.29+(k%3)*8);c.lineTo(x+w*.18,h*.46);c.fill();}
+  c.fillStyle='#17354c';c.fillRect(0,h*.54,w,h*.46);
+  c.fillStyle=map.field;c.fillRect(w*.08,h*.60,w*.84,h*.31);c.fillStyle=map.field2;for(let i=0;i<8;i++)if(i%2===0)c.fillRect(w*.08+i*w*.105,h*.60,w*.105,h*.31);
+  c.strokeStyle='rgba(255,255,255,.7)';c.lineWidth=2;c.strokeRect(w*.08,h*.60,w*.84,h*.31);c.beginPath();c.moveTo(w/2,h*.60);c.lineTo(w/2,h*.91);c.stroke();c.beginPath();c.ellipse(w/2,h*.755,w*.09,h*.07,0,0,7);c.stroke();
+  c.fillStyle='#dcecff';c.fillRect(w*.12,h*.68,4,h*.12);c.fillRect(w*.86,h*.68,4,h*.12);
+  const fam=map.family;
+  if(fam===1){c.fillStyle='rgba(33,153,191,.78)';c.fillRect(0,h*.47,w,h*.08);for(const x of [w*.18,w*.84]){c.fillStyle='#765438';c.fillRect(x,h*.3,4,h*.2);c.fillStyle='#217a4a';c.beginPath();c.arc(x+2,h*.29,11,0,7);c.fill();}}
+  if(fam===2){c.fillStyle='rgba(37,48,58,.48)';c.fillRect(0,h*.38,w,h*.14);for(const x of [w*.1,w*.9]){c.fillStyle='#d6b88d';c.fillRect(x,h*.25,12,h*.30);}}
+  if(fam===3){c.fillStyle='rgba(89,55,27,.6)';c.fillRect(w*.02,h*.48,w*.96,h*.08);}
+  if(fam===4){c.fillStyle='rgba(231,250,255,.58)';for(let i=0;i<20;i++){const x=(i*43)%w,y=(i*29)%(h*.53);c.beginPath();c.arc(x,y,1.5,0,7);c.fill();}}
+  if(fam===5){c.fillStyle='rgba(255,112,45,.45)';c.beginPath();c.moveTo(0,h*.52);c.lineTo(w*.2,h*.23);c.lineTo(w*.45,h*.52);c.fill();}
+  if(fam===6){c.fillStyle=accent;c.globalAlpha=.55;for(let x=0;x<w;x+=18)c.fillRect(x,h*.49,7,h*.035);c.globalAlpha=1;}
+  if(fam===7){c.fillStyle='rgba(28,82,47,.75)';for(const x of [w*.04,w*.92]){c.beginPath();c.arc(x,h*.45,17,0,7);c.fill();}}
+  if(fam===8){c.fillStyle='rgba(169,104,45,.45)';c.beginPath();c.moveTo(0,h*.55);c.lineTo(w*.25,h*.35);c.lineTo(w*.46,h*.55);c.fill();}
+  if(fam===9){c.fillStyle='rgba(255,255,255,.55)';for(let i=0;i<28;i++){const x=(i*59)%w,y=(i*31)%(h*.55);c.fillRect(x,y,1.5,1.5);}}
+}
+function renderMapChoices(){const box=$('mapChoices');if(!box)return;box.replaceChildren();for(const m of MAPS){const b=document.createElement('button');b.className='opt map-choice'+(m.id===selectedMap?' on':'');b.dataset.map=m.id;const img=document.createElement('canvas');img.width=220;img.height=112;img.className='map-card-image';paintMapPreview(img,m);const title=document.createElement('span');title.textContent=m.name;b.append(img,title);box.appendChild(b);}}
+function showSearchMap(map){const m=MAPS.find(x=>x.id===map)||MAPS[0];setArenaMap(m.id);$('searchMapName').textContent=m.name;paintMapPreview($('searchMapImage'),m);$('searchStatus').textContent='MAPA ELEGIDO · LA PARTIDA ARRANCA EN 3 SEGUNDOS';$('searchCountdown').textContent='3';$('searchPreview').classList.remove('hid');}
+function beginMatchSearch(match,opts={}){pendingMatch=match;matchSearchData=opts;matchSearchActive=true;matchSearchElapsed=0;matchPreviewTime=0;matchClientReady=false;searchStartedAt=performance.now();matchIsLanClient=!!opts.client;$('searchPreview').classList.add('hid');$('searchStatus').textContent='BUSCANDO PARTIDA';$('searchCountdown').textContent='10';$('searchMapName').textContent='';panel('searchPanel');$('menu').classList.remove('hid');$('hud').classList.add('hid');$('res').textContent='';state='matchSearch';window.__menu=true;menuOffset();if(opts.host&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'matchSearchStart'}));}
+function cancelMatchSearch(){if(!matchSearchActive)return;matchSearchActive=false;pendingMatch=null;matchSearchData=null;if(lanRole==='host'&&window.LanBridge)window.LanBridge.stop();if(lanRole==='client'&&window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;showMenu('Búsqueda cancelada');}
+$('searchCancel').addEventListener('click',cancelMatchSearch);
+
 $('mapChoices').addEventListener('click',e=>{const b=e.target.closest('[data-map]');if(b)setArenaMap(b.dataset.map);});
-$('mapOpen').addEventListener('click',()=>{panel('mapPanel');updateMapButtons();});
+$('mapOpen').addEventListener('click',()=>{renderMapChoices();panel('mapPanel');updateMapButtons();});
 document.querySelectorAll('#mapPanel .back').forEach(b=>b.addEventListener('click',()=>panel('pp')));
 function shuffledMaps(){const a=MAPS.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a.slice(0,3);}
 function renderMapVote(){
@@ -116,7 +143,7 @@ function renderMapVote(){
   const ballots=voteIsClient?[voteHostBallot,voteLocalBallot]:[voteLocalBallot,voteRemoteBallot];
   for(const b of ballots)if(counts[b]!==undefined)counts[b]++;
   for(const m of voteCandidates){const b=document.createElement('button');b.className='opt map-choice vote-choice'+((voteLocalBallot===m.id)?' on':'');b.dataset.vote=m.id;
-    const icon=document.createElement('span');icon.className='map-icon '+(m.id==='beach'?'beach-icon':m.id==='house'?'house-icon':m.id==='table'?'table-icon':'stadium-icon');icon.textContent=m.id==='beach'?'☀':m.id==='house'?'⌂':m.id==='table'?'▤':'⚽';
+    const icon=document.createElement('span');icon.className='map-icon '+(m.base==='beach'?'beach-icon':m.base==='house'?'house-icon':m.base==='table'?'table-icon':'stadium-icon');icon.textContent=m.base==='beach'?'☀':m.base==='house'?'⌂':m.base==='table'?'▤':'⚽';
     const title=document.createElement('span');title.textContent=m.name;
     const tally=document.createElement('strong');tally.className='vote-count';tally.textContent=counts[m.id]+' '+(counts[m.id]===1?'VOTO':'VOTOS');
     b.append(icon,title,tally);box.appendChild(b);
@@ -155,9 +182,9 @@ $('pt').addEventListener('click',e=>{const b=e.target.closest('button[data-train
 $('nj').addEventListener('click',()=>panel('pp'));$('ng').addEventListener('click',()=>panel('pg'));$('no').addEventListener('click',()=>panel('po'));
 document.querySelectorAll('.back').forEach(b=>b.addEventListener('click',()=>{if(b.closest('#mapPanel')){panel('pp');return;}if(b.closest('#lanPanel')){if(window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;lanRemote=null;}panel(state==='paused'?'pausePanel':'pm');}));
 $('pp').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;audioInit();
-  const m=b.dataset.m;if(m==='lan'){panel('lanPanel');$('lanCancel').classList.add('hid');refreshLanRooms();return;}if(m==='t'){tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();}else if(m==='c')beginMapVote({mode:3,dur:300,comp:true});else beginMapVote({mode:Number(m),dur:cfg.dur});});
+  const m=b.dataset.m;if(m==='lan'){panel('lanPanel');$('lanCancel').classList.add('hid');refreshLanRooms();return;}if(m==='t'){tourney={r:0,w:0,l:0,gf:0,ga:0,log:[]};playRound();}else if(m==='c')beginMatchSearch({mode:3,dur:300,comp:true});else beginMatchSearch({mode:Number(m),dur:cfg.dur});});
 $('nt').addEventListener('click',()=>{audioInit();if(tourney)playRound();});
-function playRound(){beginMapVote({mode:2,diff:TR.diffs[tourney.r],dur:TR.dur,t:true});}
+function playRound(){beginMatchSearch({mode:2,diff:TR.diffs[tourney.r],dur:TR.dur,t:true});}
 function refreshLanRooms(){
   $('lanLobby').classList.add('hid');$('lanActions').classList.remove('hid');$('lanHostSlot').textContent='VOS';$('lanGuestSlot').textContent='ESPERANDO AMIGO…';
   $('lanRooms').replaceChildren();$('lanStatus').textContent='Buscando partidas en la red Wi‑Fi…';
@@ -224,11 +251,13 @@ window.onLanEvent=raw=>{
   if(d.type==='rooms'){if(state==='menu'&&$('lanPanel')&&!$('lanPanel').classList.contains('hid'))showLanRooms(d.rooms||[]);return;}
   if(d.type==='hostReady'){lanRole='host';$('lanRooms').replaceChildren();$('lanLobby').classList.remove('hid');$('lanActions').classList.add('hid');$('lanStatus').textContent='Partida LAN creada. Esperando a que se una tu amigo…';return;}
   if(d.type==='connected'){lanRole='client';$('lanLobby').classList.remove('hid');$('lanActions').classList.add('hid');$('lanHostSlot').textContent='ANFITRIÓN';$('lanGuestSlot').textContent='VOS — CONECTADO';$('lanStatus').textContent='Conectado. Esperando a que el anfitrión inicie la partida…';return;}
-  if(d.type==='peerJoined'){if(lanRole==='host'&&!lanGameStarted){$('lanStatus').textContent='¡Tu amigo se unió! Voten el mapa…';beginMapVote({mode:2,dur:300,lan:true},{host:true});}return;}
+  if(d.type==='peerJoined'){if(lanRole==='host'&&!lanGameStarted){$('lanStatus').textContent='¡Tu amigo se unió! Buscando partida…';beginMatchSearch({mode:2,dur:300,lan:true},{host:true});}return;}
   if(d.type==='message'){
     const m=d.data||{};
     if(m.type==='chat'&&m.chat){addChatLine(m.chat);if(lanRole==='host'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'chat',chat:m.chat}));return;}
-    if(m.type==='mapVoteStart'&&lanRole==='client'){beginMapVote({mode:2,dur:300,lan:true},{client:true,data:m});return;}
+    if(m.type==='matchSearchStart'&&lanRole==='client'){beginMatchSearch({mode:2,dur:300,lan:true},{client:true});return;}
+    if(m.type==='randomMapChosen'&&lanRole==='client'&&matchSearchActive){showSearchMap(m.map);matchPreviewTime=3;previewStartedAt=performance.now();return;}
+    if(m.type==='readyAfterMap'&&lanRole==='host'&&matchSearchActive){matchClientReady=true;if(matchPreviewTime<0){matchSearchActive=false;pendingMatch=null;matchSearchData=null;lanGameStarted=false;startLanMatch('host');}return;}
     if(m.type==='mapVote'&&lanRole==='host'&&voteActive){voteRemoteBallot=voteCandidates.some(x=>x.id===m.map)?m.map:null;renderMapVote();broadcastMapVote();return;}
     if(m.type==='mapVoteState'&&lanRole==='client'&&voteActive){voteHostBallot=m.host||null;botVotesShown=Math.min(botBallots.length,m.shown|0);renderMapVote();return;}
     if(m.type==='start'&&lanRole==='client'){startLanMatch('client',m);return;}
@@ -343,13 +372,13 @@ function applyGraphics(){
 function updatePerfVisibility(){const e=$('perf');if(e)e.classList.toggle('hid',!showPerf);}
 // Textura de cancha intercambiable: césped, arena o madera, con marcas de juego.
 function drawFieldTexture(mapId){
-  if(!fieldCanvas)return;const g=fieldCanvas.getContext('2d'),pal=mapId==='beach'?['#f5e9cd','#dceaf0']:mapId==='house'?['#e3e8ea','#d5dedf']:mapId==='table'?['#d8e5e9','#c9dae0']:['#e7f3fa','#d6e8f5'];
+  if(!fieldCanvas)return;const g=fieldCanvas.getContext('2d'),map=MAPS.find(m=>m.id===mapId)||MAPS[0],pal=map?[map.field,map.field2]:['#2c8c43','#42a854'];
   g.fillStyle=pal[0];g.fillRect(0,0,512,700);
   for(let i=0;i<20;i++){g.fillStyle=pal[i%2];g.fillRect(0,i*35,512,35);}
   g.fillStyle='rgba(255,255,255,.34)';for(let i=0;i<190;i++){const x=(i*173+41)%512,y=(i*293+19)%700,r=0.7+(i%4)*0.45;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}
   g.strokeStyle='rgba(255,255,255,.24)';g.lineWidth=1;for(let i=0;i<22;i++){const x=(i*139+24)%512,y=(i*227+17)%700,r=2+(i%3);g.beginPath();g.moveTo(x-r,y);g.lineTo(x+r,y);g.moveTo(x,y-r);g.lineTo(x,y+r);g.stroke();}
-  if(mapId==='beach'){g.fillStyle='rgba(207,243,255,.24)';for(let i=0;i<85;i++){const x=(i*83)%512,y=(i*137)%700;g.fillRect(x,y,1.3,1.3);}}
-  if(mapId==='house'||mapId==='table'){g.strokeStyle=mapId==='table'?'rgba(62,91,111,.18)':'rgba(49,69,82,.16)';g.lineWidth=2;for(let y=10;y<700;y+=46){g.beginPath();g.moveTo(0,y);g.lineTo(512,y);g.stroke();}for(let x=80;x<512;x+=150){g.beginPath();g.moveTo(x,0);g.lineTo(x,700);g.stroke();}}
+  if(map.base==='beach'){g.fillStyle='rgba(207,243,255,.24)';for(let i=0;i<85;i++){const x=(i*83)%512,y=(i*137)%700;g.fillRect(x,y,1.3,1.3);}}
+  if(map.base==='house'||map.base==='table'){g.strokeStyle=map.base==='table'?'rgba(62,91,111,.18)':'rgba(49,69,82,.16)';g.lineWidth=2;for(let y=10;y<700;y+=46){g.beginPath();g.moveTo(0,y);g.lineTo(512,y);g.stroke();}for(let x=80;x<512;x+=150){g.beginPath();g.moveTo(x,0);g.lineTo(x,700);g.stroke();}}
   const line='rgba(41,87,118,.8)';g.strokeStyle=line;g.lineWidth=5;g.strokeRect(6,6,500,688);g.beginPath();g.moveTo(6,350);g.lineTo(506,350);g.stroke();g.beginPath();g.arc(256,350,70,0,7);g.stroke();g.strokeRect(150,6,212,70);g.strokeRect(150,624,212,70);g.strokeRect(190,6,132,34);g.strokeRect(190,660,132,34);g.beginPath();g.arc(256,76,42,0,Math.PI);g.stroke();g.beginPath();g.arc(256,624,42,Math.PI,2*Math.PI);g.stroke();g.fillStyle=line;for(const [x,y] of [[256,105],[256,595],[256,350]]){g.beginPath();g.arc(x,y,4,0,Math.PI*2);g.fill();}
   fieldTexture.needsUpdate=true;
 }
@@ -564,14 +593,34 @@ function makeMapDressing(){
 }
 function applyArenaMap(id){
   if(!mapDressings.beach)makeMapDressing();
-  for(const k of Object.keys(mapDressings))mapDressings[k].visible=k===id;
-  stadiumGroup.visible=id==='stadium';drawFieldTexture(id);
-  const themes={stadium:{sky:0x8fb8d1,fog:0xb9d5e4,near:160,far:420,light:1.16},beach:{sky:0xafd8e8,fog:0xc8e3ea,near:190,far:440,light:1.42},house:{sky:0x70869a,fog:0xa7b5bd,near:180,far:420,light:1.04},table:{sky:0x728a9b,fog:0xaabcc7,near:170,far:390,light:1.1}};
-  const t=themes[id]||themes.stadium;scene.background.setHex(t.sky);scene.fog.color.setHex(t.fog);scene.fog.near=t.near;scene.fog.far=t.far;sun.intensity=t.light;sun.color.setHex(0xd9efff);l1.intensity=id==='house'?0.48:1.12;l2.intensity=id==='house'?0.48:1.12;
-  if(fieldMesh){fieldMesh.material.color.setHex(id==='beach'?0xfffbef:id==='house'?0xf0f7fa:id==='table'?0xeaf6fa:0xf2faff);fieldMesh.material.needsUpdate=true;}
+  const m=MAPS.find(x=>x.id===id)||MAPS[0],base=m.base;
+  for(const k of Object.keys(mapDressings))mapDressings[k].visible=k===base;
+  stadiumGroup.visible=m.family===0;for(let f=4;f<10;f++)if(themeLandmarks[f])themeLandmarks[f].visible=f===m.family;drawFieldTexture(id);
+  scene.background.setHex(m.sky);scene.fog.color.setHex(m.fog);scene.fog.near=base==='beach'?190:base==='house'?180:base==='table'?170:150;scene.fog.far=base==='table'?390:430;sun.intensity=m.light;sun.color.setHex(m.accent);l1.color.setHex(m.accent);l2.color.setHex(m.accent);l1.intensity=base==='house'?0.48:base==='table'?0.75:1.12;l2.intensity=base==='house'?0.48:base==='table'?0.75:1.12;
+  if(fieldMesh){fieldMesh.material.color.set('#f5f9fa');fieldMesh.material.needsUpdate=true;}
   updateMapButtons();
 }
 makeMapDressing();
+// Six extra themed arena dressings give the skybox and arena perimeter a distinct identity.
+const themeLandmarks=[];
+for(let fam=4;fam<10;fam++){
+  const group=new THREE.Group(),color=new THREE.Color(MAPS[fam*5].accent),secondary=new THREE.Color(MAPS[fam*5+2].accent);
+  const solid=new THREE.MeshStandardMaterial({color:MAPS[fam*5].field,roughness:.72,metalness:fam===6?.3:0});
+  const glow=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.82});
+  const pale=new THREE.MeshStandardMaterial({color:MAPS[fam*5].field2,roughness:.34,metalness:.15});
+  const add=(geo,mat,x,y,z,sx=1,sy=1,sz=1)=>{const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);o.scale.set(sx,sy,sz);group.add(o);return o;};
+  for(const side of[-1,1])for(let i=0;i<7;i++){
+    const z=-145+i*48,x=side*(92+(i%3)*9),height=14+(i%4)*8;
+    if(fam===4){add(new THREE.ConeGeometry(6+(i%3)*2,height,6),pale,x,height*.48,z,1,1,1);add(new THREE.ConeGeometry(3,height*.56,6),glow,x,height*.65,z,1,1,1);}
+    else if(fam===5){add(new THREE.ConeGeometry(11+(i%2)*5,height,7),solid,x,height*.48,z);add(new THREE.ConeGeometry(4,height*.1,8),glow,x,height*.91,z);}
+    else if(fam===6){add(new THREE.BoxGeometry(12+(i%3)*5,height,10),solid,x,height*.48,z);for(let wy=3;wy<height-2;wy+=4)add(new THREE.BoxGeometry(1.2,1.6,.25),glow,x-side*(7+(i%3)*2),wy,z);}
+    else if(fam===7){add(new THREE.CylinderGeometry(.65,.9,height*.42,7),solid,x,height*.21,z);for(let tier=0;tier<3;tier++)add(new THREE.ConeGeometry(7-tier*1.4,height*.35,8),tier===1?pale:solid,x,height*.38+tier*height*.2,z);}
+    else if(fam===8){add(new THREE.ConeGeometry(15+(i%2)*7,height,6),solid,x,height*.4,z,1,.8,1.4);add(new THREE.SphereGeometry(2.6,8,6),glow,x+side*8,height*.45,z+5);}
+    else{add(new THREE.SphereGeometry(5+(i%3)*2,12,8),solid,x,height*.62,z);const ring=new THREE.Mesh(new THREE.TorusGeometry(8+(i%3),.28,5,24),glow);ring.position.set(x,height*.62,z);ring.rotation.x=.5+i*.08;group.add(ring);add(new THREE.SphereGeometry(.8,6,4),pale,x+side*17,height+6,z-8);}
+  }
+  if(fam===7)for(let i=0;i<18;i++){const x=(i*37%170)-85,z=(i*61%250)-125;add(new THREE.SphereGeometry(.35+i%3*.16,6,4),i%2?glow:pale,x,18+(i%7)*5,z);}
+  themeLandmarks[fam]=group;scene.add(group);
+}
 // ball
 const ball={m:new THREE.Group(),p:new THREE.Vector3(),v:new THREE.Vector3()};
 // Textura de paneles hexagonales inspirada en una pelota clásica de fútbol.
@@ -1610,7 +1659,7 @@ function goal(team){
 let showCar=null,menuT=0;
 function buildShow(){if(showCar){removeCar(showCar);}showCar=makeCar(0,true,0,cfg.color,cfg.model);showCar.p.set(0,0.7,0);showCar.g.position.copy(showCar.p);}
 function showMenu(res){
-  setChatOpen(false);setStatsOpen(false);$('chatToggle').classList.add('hid');$('statsToggle').classList.add('hid');voteActive=false;pendingMatch=null;
+  setChatOpen(false);setStatsOpen(false);$('chatToggle').classList.add('hid');$('statsToggle').classList.add('hid');voteActive=false;matchSearchActive=false;pendingMatch=null;
   if(lanRole&&window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;
   $('rs').classList.add('hid');cars.forEach(c=>removeCar(c));cars.length=0;human=null;state='menu';window.__menu=true;ballCam=true;
   ball.p.set(14,BR,-6);ball.v.set(0,0,0);ball.m.position.copy(ball.p);
@@ -1727,7 +1776,7 @@ function startGame(m){
   $('demoStatus').classList.add('hid');$('demoStatus').classList.remove('shield');$('rs').classList.add('hid');cur=m;if(!m.t)tourney=null;if(showCar){removeCar(showCar);showCar=null;}
   camera.clearViewOffset();window.__menu=false;
   $('menu').classList.add('hid');$('hud').classList.remove('hid');setChatOpen(false);setStatsOpen(false);$('chatToggle').classList.remove('hid');$('statsToggle').classList.remove('hid');
-  ['stick','bj','bb','bd','bc','br','pz'].forEach(x=>$(x).classList.remove('hid'));$('trreset').classList.toggle('hid',!m.training);$('trinfo').classList.toggle('hid',!m.training);msg('');newMatch();if(m.training)resetTraining();
+  ['stick','bj','bb','bd','bc','br','pz'].forEach(x=>$(x).classList.remove('hid'));$('trreset').classList.toggle('hid',!m.training);$('trinfo').classList.toggle('hid',!m.training);msg('');newMatch();if(m.training)resetTraining();else{state='play';stTimer=0;countMsg('');}
 }
 let pauseReturnState='play';
 function openPause(){
@@ -1750,6 +1799,29 @@ $('trreset').addEventListener('click',()=>resetTraining());
 const upd=(dt)=>{
   if(state==='result'){stepParts(dt);resT+=dt;if(resWin&&resT>2.2){resT=0;confettiBurst(0);}return;}
   if(state==='end'&&!(lanRole==='client'&&lanGameStarted)){endWait-=dt;if(endWait<=0){completeMatch();return;}}
+  if(state==='matchSearch'&&matchSearchActive){
+    if(matchPreviewTime>0){
+      matchPreviewTime=Math.max(0,3-(performance.now()-previewStartedAt)/1000);
+      $('searchCountdown').textContent=String(Math.ceil(matchPreviewTime));
+      if(matchPreviewTime<=0){
+        const m=pendingMatch;
+        if(m&&m.lan&&lanRole==='host'){if(matchClientReady){matchSearchActive=false;pendingMatch=null;matchSearchData=null;lanGameStarted=false;startLanMatch('host');}else{$('searchStatus').textContent='MAPA LISTO · ESPERANDO JUGADOR';matchPreviewTime=-1;}return;}
+        if(matchIsLanClient){$('searchStatus').textContent='MAPA LISTO · ESPERANDO AL ANFITRIÓN';matchPreviewTime=-1;if(window.LanBridge)window.LanBridge.send(JSON.stringify({type:'readyAfterMap'}));return;}
+        matchSearchActive=false;pendingMatch=null;matchSearchData=null;
+        if(m)startGame(m);
+      }
+      return;
+    }
+    if(matchPreviewTime<0)return;
+    matchSearchElapsed=(performance.now()-searchStartedAt)/1000;
+    $('searchCountdown').textContent=String(Math.max(0,10-Math.floor(matchSearchElapsed)));
+    if(matchSearchElapsed>=10){
+      if(matchIsLanClient){$('searchStatus').textContent='BUSCANDO PARTIDA · ESPERANDO AL ANFITRIÓN';return;}
+      const chosen=MAPS[Math.floor(Math.random()*MAPS.length)];showSearchMap(chosen.id);matchPreviewTime=3;previewStartedAt=performance.now();
+      if(lanRole==='host'&&window.LanBridge)window.LanBridge.send(JSON.stringify({type:'randomMapChosen',map:chosen.id}));
+    }
+    return;
+  }
   if(state==='mapVote'){voteElapsed=Math.min(voteDuration,voteElapsed+dt);while(botVoteQueue.length&&botVoteQueue[0].at<=voteElapsed){botVoteQueue.shift();botVotesShown++;renderMapVote();if(lanRole==='host')broadcastMapVote();}renderMapVote();if(voteElapsed>=voteDuration){if(lanRole==='client')renderMapVote();else finishMapVote();}return;}
   if(state==='menu'||state==='paused')return;
   updateBotChat(dt);if(!$('statsPanel').classList.contains('hid')){statsRefresh-=dt;if(statsRefresh<=0){statsRefresh=0.5;renderStatsBoard();}}
