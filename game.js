@@ -51,7 +51,7 @@ let gameVolume=0.7,effectsVolume=0.8,airSteerSensitivity=1,airRollSensitivity=1,
 let cameraDistance=7,cameraHeight=0,cameraAngle=26,cameraFov=95,cameraFollowSpeed=10,cameraSwitchSpeed=8,cameraSensitivity=1,cameraShakeEnabled=true,cameraShakePower=0;
 try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects'),as=Number(localStorage.getItem('ta-air-steer')),ar=Number(localStorage.getItem('ta-air-roll')),fr=localStorage.getItem('ta-flip-reset'),readCam=(key,fallback,lo,hi)=>{const n=Number(localStorage.getItem('ta-cam-'+key));return Number.isFinite(n)&&n>=lo&&n<=hi?n:fallback;};if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));if(as)airSteerSensitivity=Math.max(.5,Math.min(1.5,as));if(ar)airRollSensitivity=Math.max(.5,Math.min(1.5,ar));if(fr!==null)flipResetEnabled=fr!=='0';cameraDistance=readCam('distance',7,7,22);cameraHeight=readCam('height',0,-3,9);cameraAngle=readCam('angle',26,10,55);cameraFov=readCam('fov',95,55,95);cameraFollowSpeed=readCam('follow',10,2,20);cameraSwitchSpeed=readCam('switch',8,2,20);cameraSensitivity=readCam('sensitivity',1,.5,2);const shake=localStorage.getItem('ta-cam-shake');if(shake!==null)cameraShakeEnabled=shake!=='0';}catch(e){}
 try{const m=Number(localStorage.getItem('ta-car-model')),c=Number(localStorage.getItem('ta-car-color'));cfg.model=progress.unlockedModels.includes(m)?m:0;cfg.color=progress.unlockedColors.some(id=>COLOR_PALETTE[id].hex===c)?c:COLOR_PALETTE[0].hex;const b=Number(localStorage.getItem('ta-boost-style'));cfg.boost=progress.unlockedBoosts.includes(b)?b:0;}catch(e){cfg.model=0;cfg.color=COLOR_PALETTE[0].hex;cfg.boost=0;}
-let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,fieldCanvas=null,fieldTexture=null,stadiumGroup=null,mapDressings={},playerName='Tobi';
+let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,fieldCanvas=null,fieldTexture=null,stadiumGroup=null,mapDressings={},playerName='Tobi',manualResolution=1;
 let lanRole=null,lanRemote=null,lanGameStarted=false,lanNetTimer=0,lanSnapshotTimer=0,lanInputAge=1,lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0},lanClientTargets=null;
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[3,3,3,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
@@ -64,7 +64,8 @@ nameInput.addEventListener('focus',()=>{if(nameInput.value==='Tobi')nameInput.se
 nameInput.addEventListener('blur',()=>{nameInput.value=playerName;updateProfileUI();});
 $('po').addEventListener('click',e=>{
   const preset=e.target.closest('[data-gfx]'),sh=e.target.closest('[data-shadow]'),ef=e.target.closest('[data-fx]');
-  if(preset){graphicsMode=preset.dataset.gfx;shadowMode=graphicsMode==='real'?'dynamic':'simple';effectsOn=graphicsMode!=='off';applyGraphics();}
+  if(preset){graphicsMode=preset.dataset.gfx;shadowMode=(graphicsMode==='real'||graphicsMode==='ultra')?'dynamic':'simple';effectsOn=graphicsMode!=='off';applyGraphics();}
+  if(e.target.closest('#renderResolution')){manualResolution=Math.max(0.5,Math.min(1,Number(e.target.value)/100));$('renderResolutionValue').textContent=Math.round(manualResolution*100)+'%';try{localStorage.setItem('ta-render-resolution',String(manualResolution));}catch(err){}setAdaptiveResolution();}
   if(sh){shadowMode=sh.dataset.shadow;applyGraphics();}
   if(ef){effectsOn=ef.dataset.fx==='on';applyGraphics();}
   const fr=e.target.closest('[data-flip-reset]');if(fr){flipResetEnabled=fr.dataset.flipReset==='on';try{localStorage.setItem('ta-flip-reset',flipResetEnabled?'1':'0');}catch(err){}}
@@ -78,6 +79,7 @@ document.querySelectorAll('#optionTabs [data-otab]').forEach(b=>b.addEventListen
 }));
 function setVolume(kind,value){const v=Math.max(0,Math.min(100,Number(value)))/100;if(kind==='game')gameVolume=v;else effectsVolume=v;const pct=Math.round(v*100);$(kind+'VolumeValue').textContent=pct+'%';try{localStorage.setItem('ta-volume-'+kind,String(v));}catch(e){}updateAudioGains();}
 for(const kind of ['game','effects']){const el=$(kind+'Volume');el.value=Math.round((kind==='game'?gameVolume:effectsVolume)*100);$(kind+'VolumeValue').textContent=el.value+'%';el.addEventListener('input',()=>setVolume(kind,el.value));}
+$('renderResolution').addEventListener('input',()=>{manualResolution=Math.max(0.5,Math.min(1,Number($('renderResolution').value)/100));$('renderResolutionValue').textContent=Math.round(manualResolution*100)+'%';try{localStorage.setItem('ta-render-resolution',String(manualResolution));}catch(e){}setAdaptiveResolution();});
 function setAirSensitivity(kind,value){const v=Math.max(50,Math.min(150,Number(value)))/100;if(kind==='steer')airSteerSensitivity=v;else airRollSensitivity=v;$(kind+'SensitivityValue').textContent=Math.round(v*100)+'%';try{localStorage.setItem(kind==='steer'?'ta-air-steer':'ta-air-roll',String(v));}catch(e){}}
 for(const kind of ['steer','roll']){const el=$(kind+'Sensitivity');el.value=Math.round((kind==='steer'?airSteerSensitivity:airRollSensitivity)*100);$(kind+'SensitivityValue').textContent=el.value+'%';el.addEventListener('input',()=>setAirSensitivity(kind,el.value));}
 function syncFlipResetButton(){document.querySelectorAll('[data-flip-reset]').forEach(b=>{const active=b.dataset.flipReset==='on';b.classList.toggle('on',active===flipResetEnabled);b.textContent=active?'Flip reset · ACTIVADO':'Flip reset · DESACTIVADO';});}
@@ -278,7 +280,7 @@ for(let face=0;face<6;face++){
 }
 const arenaReflection=new THREE.CubeTexture(reflectionFaces);arenaReflection.colorSpace=THREE.SRGBColorSpace;arenaReflection.needsUpdate=true;
 let adaptiveScale=1,adaptiveLowSamples=0,adaptiveHighSamples=0,adaptiveLast=performance.now();
-function graphicsPixelRatio(){const cap=graphicsMode==='real'?1.25:graphicsMode==='lite'?1.1:0.9;return Math.min(devicePixelRatio||1,cap)*adaptiveScale;}
+function graphicsPixelRatio(){const cap=graphicsMode==='ultra'?1.5:graphicsMode==='real'?1.25:graphicsMode==='lite'?1.1:0.9;return Math.min(devicePixelRatio||1,cap)*manualResolution*adaptiveScale;}
 function setAdaptiveResolution(){renderer.setPixelRatio(graphicsPixelRatio());}
 function adaptiveGraphics(now,fps){
   if(document.hidden||!['play','count'].includes(state)){adaptiveLowSamples=adaptiveHighSamples=0;adaptiveLast=now;return;}
@@ -311,17 +313,21 @@ function syncGraphicsButtons(){
   document.querySelectorAll('[data-shadow]').forEach(x=>x.classList.toggle('on',x.dataset.shadow===shadowMode));
   document.querySelectorAll('[data-fx]').forEach(x=>x.classList.toggle('on',(x.dataset.fx==='on')===effectsOn));
   $('fpsToggle').classList.toggle('on',showPerf);
+  const resolution=$('renderResolution');if(resolution){resolution.value=Math.round(manualResolution*100);$('renderResolutionValue').textContent=Math.round(manualResolution*100)+'%';}
 }
 function applyGraphics(){
-  if(!['off','lite','real'].includes(graphicsMode))graphicsMode='lite';
+  if(!['off','lite','real','ultra'].includes(graphicsMode))graphicsMode='lite';
   if(!['none','simple','dynamic'].includes(shadowMode))shadowMode='simple';
-  const real=graphicsMode==='real',dynamic=shadowMode==='dynamic';
+  const ultra=graphicsMode==='ultra',real=graphicsMode==='real'||ultra;
+  if(ultra)shadowMode='dynamic';
+  const dynamic=shadowMode==='dynamic';
   renderer.shadowMap.enabled=dynamic;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   adaptiveScale=1;adaptiveLowSamples=adaptiveHighSamples=0;setAdaptiveResolution();
   renderer.toneMapping=(graphicsMode!=='off'&&effectsOn)?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
   renderer.toneMappingExposure=1.0;
-  sun.intensity=real?1.25:graphicsMode==='lite'?1.12:1.0;
-  const size=real?1024:512;
+  sun.intensity=ultra?1.38:graphicsMode==='real'?1.25:graphicsMode==='lite'?1.12:1.0;
+  sun.shadow.camera.left=ultra?-82:-150;sun.shadow.camera.right=ultra?82:150;sun.shadow.camera.top=ultra?122:190;sun.shadow.camera.bottom=ultra?-122:-190;sun.shadow.camera.updateProjectionMatrix();sun.shadow.radius=ultra?5:3;
+  const size=ultra?2048:real?1024:512;
   if(sun.shadow.mapSize.x!==size){if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}sun.shadow.mapSize.set(size,size);}
   sun.shadow.needsUpdate=true;
   if(fieldMesh){fieldMesh.receiveShadow=dynamic;fieldMesh.material.needsUpdate=true;}
@@ -639,7 +645,7 @@ function setCarName(c,name){if(!c)return;const next=String(name||'Jugador').trim
 function updateCarNameTags(){const show=state!=='menu'&&state!=='result'&&state!=='end';for(const c of cars){if(!c.nameTag)continue;c.nameTag.position.set(c.p.x,c.p.y+3.25,c.p.z);c.nameTag.visible=show&&c.g.visible&&c.dead<=0;}}
 function makeCar(team,human,role,color,model=0){
   const g=new THREE.Group();const M=MODELS[model]||MODELS[0];
-  const paint=new THREE.MeshPhongMaterial({color,shininess:70,specular:0xa5bcd2,envMap:graphicsMode==='real'?arenaReflection:null,reflectivity:0.24});paint.userData.carPaint=true;
+  const paint=new THREE.MeshPhongMaterial({color,shininess:70,specular:0xa5bcd2,envMap:(graphicsMode==='real'||graphicsMode==='ultra')?arenaReflection:null,reflectivity:0.24});paint.userData.carPaint=true;
   const dark=new THREE.MeshLambertMaterial({color:0x151a27});
   // Silueta de carrocería baja y aerodinámica, con morro y esquinas redondeadas.
   const bodyShape=new THREE.Shape();bodyShape.moveTo(-M.w*.40,-M.l*.50);
@@ -1799,7 +1805,7 @@ function updCam(dt){
   if(cameraShakeEnabled&&cameraShakePower>0.001){const t=performance.now()*0.045,amount=cameraShakePower;camera.position.x+=Math.sin(t)*amount;camera.position.y+=Math.cos(t*1.37)*amount*.65;camera.position.z+=Math.sin(t*.81)*amount;cameraShakePower*=Math.exp(-8*dt);}else cameraShakePower=0;
 }
 camera.position.set(0,30,-60);camera.lookAt(0,0,0);
-try{graphicsMode=localStorage.getItem('ta-gfx')||'lite';shadowMode=localStorage.getItem('ta-shadow')||(graphicsMode==='real'?'dynamic':'simple');effectsOn=localStorage.getItem('ta-fx')!=='0';showPerf=localStorage.getItem('ta-fps')==='1';}catch(e){}
+try{graphicsMode=localStorage.getItem('ta-gfx')||'lite';shadowMode=localStorage.getItem('ta-shadow')||(['real','ultra'].includes(graphicsMode)?'dynamic':'simple');effectsOn=localStorage.getItem('ta-fx')!=='0';showPerf=localStorage.getItem('ta-fps')==='1';const mr=Number(localStorage.getItem('ta-render-resolution'));if(mr>=0.5&&mr<=1)manualResolution=mr;}catch(e){}
 applyGraphics();updatePerfVisibility();syncGraphicsButtons();syncGarageButtons();updateProfileUI();applyArenaMap(selectedMap);
 showMenu('');
 let last=performance.now();
