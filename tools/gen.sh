@@ -47,7 +47,7 @@ X
 cat > app/src/main/res/values/styles.xml <<'X'
 <resources><style name="AppTheme" parent="Theme.AppCompat.NoActionBar"><item name="android:windowFullscreen">true</item><item name="android:windowBackground">@android:color/black</item></style></resources>
 X
-mkdir -p launcher/src/main/java/com/turboarena/launcher launcher/src/main/res/values launcher/src/main/res/drawable-nodpi
+mkdir -p launcher/src/main/java/com/turboarena/launcher launcher/src/main/res/values launcher/src/main/res/drawable-nodpi launcher/src/main/res/mipmap-nodpi
 cat > launcher/build.gradle <<'X'
 plugins { id 'com.android.application' }
 android {
@@ -62,7 +62,7 @@ cat > launcher/src/main/AndroidManifest.xml <<'X'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <queries><package android:name="com.turboarena.game" /></queries>
   <uses-permission android:name="android.permission.INTERNET" />
-  <application android:label="Turbo Arena Launcher" android:theme="@style/LauncherTheme" android:usesCleartextTraffic="false">
+  <application android:label="Turbo Arena Launcher" android:icon="@mipmap/ic_launcher" android:theme="@style/LauncherTheme" android:usesCleartextTraffic="false">
     <activity android:name=".LauncherActivity" android:exported="true" android:screenOrientation="sensorLandscape">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
@@ -70,6 +70,7 @@ cat > launcher/src/main/AndroidManifest.xml <<'X'
 </manifest>
 X
 cp ../turbo-arena-icon.webp launcher/src/main/res/drawable-nodpi/arena_photo.webp
+cp ../turbo-arena-icon.webp launcher/src/main/res/mipmap-nodpi/ic_launcher.webp
 cat > launcher/src/main/res/values/styles.xml <<'X'
 <resources><style name="LauncherTheme" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:colorAccent">#39d9ff</item><item name="android:statusBarColor">#06101c</item><item name="android:navigationBarColor">#06101c</item><item name="android:windowLightStatusBar">false</item></style></resources>
 X
