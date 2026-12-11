@@ -121,7 +121,11 @@ public class LauncherActivity extends Activity {
 
   private void launchGame() {
     Intent game = getPackageManager().getLaunchIntentForPackage(GAME);
-    if (game != null) { game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(game); return; }
+    if (game != null) {
+      game.putExtra("com.turboarena.launcher.START_GAME", true);
+      game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+      startActivity(game); return;
+    }
     new AlertDialog.Builder(this).setTitle("Instalá Turbo Arena")
       .setMessage("Todavía no está instalado el juego. Descargalo e instalalo para poder iniciarlo desde este launcher.")
       .setCancelable(false)
@@ -194,6 +198,11 @@ public class MainActivity extends Activity {
     if (!isLauncherInstalled()) {
       waitingForLauncher = true;
       showLauncherRequired();
+      return;
+    }
+    if (getIntent() == null || !getIntent().getBooleanExtra("com.turboarena.launcher.START_GAME", false)) {
+      android.widget.Toast.makeText(this, "Abrí Turbo Arena desde el launcher", android.widget.Toast.LENGTH_LONG).show();
+      finish();
       return;
     }
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
