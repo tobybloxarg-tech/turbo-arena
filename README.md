@@ -22,7 +22,7 @@ La versión disponible es una compilación de desarrollo; todavía no fue verifi
 ## Qué incluye la beta
 
 - Partidos 1 vs 1, 2 vs 2 y 3 vs 3, modo competitivo y torneo.
-- Entrenamiento y partidos con bots; la dificultad se ajusta automáticamente.
+- Entrenamiento y partidos con bots; la dificultad se ajusta automáticamente. Los pinch requieren velocidad, ángulo y compresión; no hay apuntado automático al arco.
 - Cuatro mapas: estadio, playa, casa y mesa.
 - Rampas curvas integradas a la cancha para subir con el auto hacia las paredes.
 - Garaje con autos, colores y estelas de turbo; progreso por experiencia.

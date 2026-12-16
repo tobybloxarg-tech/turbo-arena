@@ -1456,7 +1456,7 @@ function carBall(c){
   const df=tv3.copy(loc).sub(cl);let d=df.length();
   if(d>=BR+0.2)c.flipResetLock=false;
   if(d<BR){
-    const ballWasOnFloor=ball.p.y<=BR+0.12;
+    const pinchContactPos=ball.p.clone();
     if(d<1e-4){df.set(0,1,0);d=0;}else df.divideScalar(d);
     df.applyQuaternion(q);
     ball.p.addScaledVector(df,BR-d);
@@ -1506,35 +1506,31 @@ function carBall(c){
       if(ball.lastBackboard&&hitNow-ball.lastBackboard<2200&&ball.backboardSide===(c.team===0?1:-1)&&ball.v.z*(c.team===0?1:-1)>5){
         award(c,'DOBLE TOQUE DE TABLERO',45,'#ff78d5');ball.lastBackboard=0;
       }
-      // Pinch: impacto comprimido entre el auto y una pared lateral/de fondo.
-      let pinchDir=null,closing=0,pinchName='WALL PINCH';
-      const ownDir=c.team===0?1:-1;
-      const sideX=Math.sign(ball.p.x)||1,sideZ=Math.sign(ball.p.z)||1;
-      const nearX=Math.abs(ball.p.x)>W-BR-1.25,nearZ=Math.abs(ball.p.z)>L-BR-1.25&&!(Math.abs(ball.p.x)<GW+1&&ball.p.y<GH+1);
-      if(nearX&&nearZ&&Math.abs(c.p.x)<W-0.5&&Math.abs(c.p.z)<L-0.5){
-        closing=Math.max(c.v.x*sideX,c.v.z*sideZ);
-        if(closing>12){pinchName='CORNER PINCH';pinchDir=new THREE.Vector3(-sideX*0.48,0,ownDir*0.88);pinchDir.normalize();}
-      }else if(nearX&&Math.abs(c.p.x)<W-0.5){
-        closing=c.v.x*sideX;
-        if(closing>12){pinchName=cur.training==='kuxir'?'KUXIR PINCH':'WALL PINCH';pinchDir=new THREE.Vector3(-sideX*0.55,0,ownDir*0.84).normalize();}
-      }else if(nearZ&&Math.abs(c.p.z)<L-0.5){
-        closing=c.v.z*sideZ;
-        if(closing>12){pinchName='BACKBOARD PINCH';pinchDir=new THREE.Vector3(0,0,ownDir);}
-      }else if(ball.p.y>H-BR-1.1&&c.p.y>H-5&&c.v.length()>12){
-        closing=c.v.length();pinchName='CEILING PINCH';pinchDir=new THREE.Vector3(c.v.x, -Math.abs(c.v.y)-8, ownDir*18).normalize();
-      }else if(ballWasOnFloor&&!c.ground&&!c.wall&&c.p.y>ball.p.y+0.25&&impactNormal.y<-0.35&&c.v.y<-4&&-vn>8){
-        // La pelota está comprimida hacia el suelo por un impacto descendente del auto.
-        closing=Math.min(c.v.length(),-vn);pinchName='GROUND PINCH';pinchDir=new THREE.Vector3(c.v.x*0.18,0,ownDir).normalize();
+      // Compresión entre el auto y una superficie: sin dirección prefijada al arco.
+      // La pelota conserva los impulsos normales; solo se añade una respuesta tangencial
+      // limitada por el ángulo y la velocidad relativa del contacto.
+      const bp=pinchContactPos,sx=Math.sign(bp.x)||1,sz=Math.sign(bp.z)||1;
+      const gapX=W-BR-Math.abs(bp.x),gapZ=L-BR-Math.abs(bp.z);
+      const backSolid=!(Math.abs(bp.x)<GW-BR*0.4&&bp.y<GH-BR*0.4);
+      const incoming=-vn,fastEnough=sp>=22&&incoming>=15;
+      let pinchName='',surfaceNormal=null;
+      const sideContact=gapX<=0.4&&impactNormal.x*sx>0.52&&c.v.x*sx>14;
+      const backContact=gapZ<=0.4&&backSolid&&impactNormal.z*sz>0.52&&c.v.z*sz>14;
+      if(fastEnough&&sideContact&&backContact){pinchName='CORNER PINCH';surfaceNormal=new THREE.Vector3(-sx,0,-sz).normalize();}
+      else if(fastEnough&&sideContact){pinchName=cur.training==='kuxir'?'KUXIR PINCH':'WALL PINCH';surfaceNormal=new THREE.Vector3(-sx,0,0);}
+      else if(fastEnough&&backContact){pinchName='BACKBOARD PINCH';surfaceNormal=new THREE.Vector3(0,0,-sz);}
+      if(fastEnough&&!pinchName&&bp.y<=BR+rampSurfaceHeight(bp.x,bp.z)+0.3&&!c.ground&&!c.wall){
+        const normal=rampSurfaceNormal(bp.x,bp.z);
+        if(impactNormal.dot(normal)<-0.58&&c.v.dot(normal)<-12){pinchName='GROUND PINCH';surfaceNormal=normal;}
       }
-      if(pinchDir){
-        // Asistencia de puntería de pinch: orientar el disparo al arco rival,
-        // no solamente alejar la pelota de la pared.
-        const aimX=clampN(-ball.p.x*0.32,-GW*0.55,GW*0.55);
-        const goalAim=new THREE.Vector3(aimX-ball.p.x,Math.max(BR+1,GH*0.34)-ball.p.y,ownDir*(L+GD*0.45)-ball.p.z).normalize();
-        const shotSpeed=clampN(50+closing*0.72,58,92);
-        ball.v.copy(goalAim).multiplyScalar(shotSpeed);
-        const now=performance.now();ball.pinchAt=now;ball.pinchCar=c;ball.pinchType=pinchName;
-        if(now-(c.pinchT||0)>700){award(c,pinchName,35,'#63eaff');c.pinchT=now;if(c.human)sfxThud(0.85);}
+      if(fastEnough&&!pinchName&&bp.y>=H-BR-0.4&&impactNormal.y>0.58&&c.v.y>12){pinchName='CEILING PINCH';surfaceNormal=new THREE.Vector3(0,-1,0);}
+      const now=performance.now();
+      if(pinchName&&now-(c.pinchT||0)>700){
+        const rel=c.v.clone().sub(ball.v),tangent=rel.addScaledVector(surfaceNormal,-rel.dot(surfaceNormal));
+        const tangentSpeed=tangent.length();
+        if(tangentSpeed>3){const strength=Math.min(25,(incoming-15)*0.65,tangentSpeed*0.7);ball.v.addScaledVector(tangent,Math.max(0,strength)/tangentSpeed);}
+        ball.pinchAt=now;ball.pinchCar=c;ball.pinchType=pinchName;c.pinchT=now;
+        award(c,pinchName,35,'#63eaff');if(c.human)sfxThud(0.85);
       }
       const bs=ball.v.length();if(bs>100)ball.v.multiplyScalar(100/bs);
       {const nowT=performance.now(),own=c.team===0?-1:1;
@@ -1770,12 +1766,12 @@ function completeMatch(){
 const TRAINING={
  free:{name:'LIBRE',hint:'Practicá lo que quieras · R o REINICIAR para resetear.'},
  psycho:{name:'PSYCHO SHOT',hint:'La pelota viene del tablero: saltá y pegale de aire hacia el arco rival.'},
- pinch:{name:'WALL PINCH',hint:'Acelerá contra la pelota junto a la pared para dispararla con el rebote.'},
- kuxir:{name:'KUXIR PINCH',hint:'Entrá diagonal a la pelota pegada a la pared lateral y mandala al arco rival.'},
- groundpinch:{name:'GROUND PINCH',hint:'Pegale fuerte a la pelota contra el piso para sacar un tiro bajo y rápido.'},
- cornerpinch:{name:'CORNER PINCH',hint:'Buscá el ángulo de la esquina: pared lateral + fondo para un rebote diagonal.'},
- backboardpinch:{name:'BACKBOARD PINCH',hint:'Apretá la pelota contra el tablero y aprovechá el rebote hacia adelante.'},
- ceilingpinch:{name:'CEILING PINCH',hint:'Llevá la pelota al techo y presionala con un toque aéreo hacia el arco.'},
+ pinch:{name:'WALL PINCH',hint:'Llevá la pelota casi pegada a la pared y comprimila con un impacto fuerte. No hay tiro automático.'},
+ kuxir:{name:'KUXIR PINCH',hint:'Alineate en diagonal y comprimí la pelota contra la pared con velocidad y un contacto limpio.'},
+ groundpinch:{name:'GROUND PINCH',hint:'Saltá y caé sobre la pelota con un golpe descendente rápido, apretándola contra el piso.'},
+ cornerpinch:{name:'CORNER PINCH',hint:'Buscá la esquina y entrá en diagonal: necesitás comprimir la pelota contra las dos paredes.'},
+ backboardpinch:{name:'BACKBOARD PINCH',hint:'Golpeá fuerte la pelota contra la parte sólida del fondo; el rebote depende del impacto y el ángulo.'},
+ ceilingpinch:{name:'CEILING PINCH',hint:'Elevá la pelota y comprimila contra el techo con un contacto aéreo fuerte.'},
  musty:{name:'MUSTY FLICK',hint:'Con la pelota arriba y cerca: saltá y hacé el segundo salto hacia atrás.'},
  aerial:{name:'AÉREO AL ARCO',hint:'Celular: tocá SALTO, bajá el joystick para levantar la trompa y mantené TURBO a la vez. Teclado: Espacio + S + Shift.'},
  wave:{name:'WAVE DASH',hint:'Saltá hacia adelante y aterrizá con velocidad para encadenar un wave dash.'},
