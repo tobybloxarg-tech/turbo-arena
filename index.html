@@ -160,6 +160,35 @@ html,body{margin:0;height:100%;background:#0a0f1e;color:#fff;font-family:Arial,H
 #beginnerHint{position:fixed;z-index:8;left:50%;bottom:23%;transform:translateX(-50%);max-width:min(430px,88vw);padding:9px 13px;border:1px solid #59dfffaa;border-radius:10px;background:#041522e8;color:#effcff;text-align:center;font-size:12px;font-weight:900;line-height:1.4;text-shadow:0 1px 3px #000;pointer-events:none}
 @media(max-width:600px){#beginnerToggle{top:148px;right:8px;font-size:10px;padding:7px 9px}#beginnerHint{bottom:27%;font-size:11px}}
 
+
+/* Controles y botones: mejor contraste, zonas táctiles y respuesta al toque. */
+button{font-family:inherit;cursor:pointer;touch-action:manipulation;transition:transform .12s ease,filter .12s ease,box-shadow .12s ease,border-color .12s ease}
+button:focus-visible{outline:3px solid #b8f4ff;outline-offset:3px;box-shadow:0 0 0 5px #23bfff55,0 0 20px #32caff88}
+button:disabled{cursor:not-allowed;filter:saturate(.45);opacity:.62}
+button:not(:disabled):active{transform:scale(.96);filter:brightness(1.22)}
+.opt:not(:disabled):active,.tab:not(:disabled):active{transform:translateY(1px) scale(.98)}
+.big:not(:disabled):active{transform:translateX(2px) scale(.985);box-shadow:inset 0 2px 8px #0007}
+#pz,#trreset,#beginnerToggle,#chatToggle,#statsToggle{min-height:46px;box-shadow:0 4px 14px #0009,inset 0 1px #ffffff24}
+.b{width:76px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:2px solid #dff8ffbb;background:linear-gradient(145deg,#234765eF,#091b30ee);box-shadow:0 6px 18px #000a,inset 0 1px #ffffff55;text-shadow:0 2px 5px #000;backdrop-filter:blur(4px);font-size:11px;letter-spacing:.2px;line-height:1.05}
+.b::before{display:block;font-size:20px;line-height:21px;font-weight:1000;color:#dff8ff;text-shadow:0 0 10px currentColor;pointer-events:none}
+#bj::before{content:"↑";color:#8eeaff}#bj{border-color:#8eeaff;background:linear-gradient(145deg,#176a9bdd,#092640f2)}
+#bb::before{content:"⚡";color:#fff0a2}#bb{right:108px;bottom:40px;border-color:#ffd078;background:linear-gradient(145deg,#ff9a28f2,#a94312f2);box-shadow:0 0 18px #ff922e55,0 6px 16px #0009}
+#bd::before{content:"⇆";color:#d4a8ff}#bd{right:108px;border-color:#c49bff}
+#bc::before{content:"◉";color:#90f5e8}#bc,#br{width:62px;height:62px;font-size:9px}
+#br::before{content:"↻";color:#95c3ff}
+.b:not(:disabled):active{transform:scale(.91);box-shadow:0 0 23px #71dfff77,inset 0 2px 10px #0009}
+#go,.big.pri{box-shadow:0 5px 18px #087dde44,inset 0 1px #ffffff55}
+#menu .big:not(:disabled):hover,#menu .opt:not(:disabled):hover{filter:brightness(1.16);border-color:#8ae8ff}
+#menu .opt{min-height:48px;padding:12px 14px}
+.tab{min-height:44px!important}
+@media(max-width:600px){
+ .b{width:74px;height:74px;font-size:10px}
+ #bb,#bd{right:105px}
+ #bc,#br{width:60px;height:60px}
+ #menu .big{min-height:50px;padding:12px 14px}
+ .opt{min-height:48px}
+}
+@media(max-height:430px){.b{width:64px;height:64px}#bc,#br{width:54px;height:54px}.b::before{font-size:17px;line-height:18px}}
 </style>
 </head>
 <body>
