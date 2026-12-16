@@ -24,6 +24,7 @@ La versión disponible es una compilación de desarrollo; todavía no fue verifi
 - Partidos 1 vs 1, 2 vs 2 y 3 vs 3, modo competitivo y torneo.
 - Entrenamiento y partidos con bots; la dificultad se ajusta automáticamente.
 - Cuatro mapas: estadio, playa, casa y mesa.
+- Rampas curvas integradas a la cancha para subir con el auto hacia las paredes.
 - Garaje con autos, colores y estelas de turbo; progreso por experiencia.
 - Opciones de cámara, sonido y controles, chat y estadísticas de partido.
 - Modo multijugador por red local Wi-Fi, sujeto a pruebas de compatibilidad.

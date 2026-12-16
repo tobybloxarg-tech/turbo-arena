@@ -422,6 +422,25 @@ for(const s of[-1,1]){
   const fr=new THREE.Mesh(new THREE.BoxGeometry(GW*2+1,0.8,0.8),new THREE.MeshBasicMaterial({color:col}));fr.position.set(0,GH,s*L);scene.add(fr);
   for(const x of[-GW,GW]){const p=new THREE.Mesh(new THREE.BoxGeometry(0.8,GH,0.8),new THREE.MeshBasicMaterial({color:col}));p.position.set(x,GH/2,s*L);scene.add(p);}
 }
+// Rampas manejables que conectan suavemente la cancha con las paredes laterales.
+const RAMP_RISE=14,RAMP_START=RAMP_RISE*Math.PI/2,rampGroup=new THREE.Group();
+function rampProfile(inset){const t=Math.max(0,Math.min(1,(RAMP_START-inset)/RAMP_START));return RAMP_RISE*(1-Math.cos(t*Math.PI/2));}
+function rampSurfaceHeight(x,z){let h=0;const sideInset=W-Math.abs(x),endInset=L-Math.abs(z);if(sideInset<RAMP_START)h=Math.max(h,rampProfile(sideInset));if(Math.abs(x)>GW+2&&endInset<RAMP_START)h=Math.max(h,rampProfile(endInset));return h;}
+function rampSurfaceNormal(x,z,out=new THREE.Vector3()){const d=0.2,dx=(rampSurfaceHeight(x+d,z)-rampSurfaceHeight(x-d,z))/(2*d),dz=(rampSurfaceHeight(x,z+d)-rampSurfaceHeight(x,z-d))/(2*d);return out.set(-dx,1,-dz).normalize();}
+function addDriveRamp(length,alongZ,sign,offset=0){
+  const verts=[],idx=[],depthSteps=20,longSteps=Math.max(8,Math.ceil(length/5));
+  for(let d=0;d<=depthSteps;d++)for(let a=0;a<=longSteps;a++){
+    const inset=RAMP_START-RAMP_START*d/depthSteps,along=-length/2+length*a/longSteps;let x,z;
+    if(alongZ){x=sign*(W-inset);z=along+offset;}else{x=along+offset;z=sign*(L-inset);}
+    verts.push(x,rampProfile(inset)+0.025,z);
+    if(d<depthSteps&&a<longSteps){const k=d*(longSteps+1)+a;if(alongZ)idx.push(k,k+longSteps+1,k+1,k+1,k+longSteps+1,k+longSteps+2);else idx.push(k,k+1,k+longSteps+1,k+1,k+longSteps+2,k+longSteps+1);}
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();
+  const color=sign<0?0x398bd1:0xd58a44,mesh=new THREE.Mesh(geo,new THREE.MeshPhongMaterial({color,shininess:36,specular:0x8299aa,side:THREE.DoubleSide}));mesh.receiveShadow=true;rampGroup.add(mesh);
+}
+for(const side of[-1,1])addDriveRamp(L*2,true,side);
+for(const side of[-1,1])for(const goalSide of[-1,1])addDriveRamp(W-GW-2,false,side,goalSide*(GW+2+(W-GW-2)/2));
+scene.add(rampGroup);
 const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W*2,H,L*2)),new THREE.LineBasicMaterial({color:0x66aaff}));edge.position.y=H/2;scene.add(edge);
 
 // ---------- estadio: tribunas, público, torres de luz, anillo y cartelería
@@ -791,6 +810,7 @@ const quat=new THREE.Quaternion(),eul=new THREE.Euler(0,0,0,'YXZ');
 const wallMat=new THREE.Matrix4(),wallRight=new THREE.Vector3();
 function carQ(c){
   if(c.wall){const up=c.wallUp,forward=c.wallForward.clone().projectOnPlane(up).normalize();wallRight.crossVectors(up,forward).normalize();wallMat.makeBasis(wallRight,up,forward);return quat.setFromRotationMatrix(wallMat);}
+  if(c.ground){const up=rampSurfaceNormal(c.p.x,c.p.z,new THREE.Vector3());if(up.y<0.999){const forward=new THREE.Vector3(Math.sin(c.yaw),0,Math.cos(c.yaw)).projectOnPlane(up).normalize(),right=new THREE.Vector3().crossVectors(up,forward).normalize();forward.crossVectors(right,up).normalize();wallMat.makeBasis(right,up,forward);return quat.setFromRotationMatrix(wallMat);}}
   eul.set(c.pitch,c.yaw,c.roll,'YXZ');return quat.setFromEuler(eul);
 }
 function carVerticalBounds(c){
@@ -799,7 +819,7 @@ function carVerticalBounds(c){
   for(const x of[-hx,hx])for(const y of[-0.86,1.08])for(const z of[-hz,hz]){v.set(x,y,z).applyQuaternion(q);min=Math.min(min,v.y);max=Math.max(max,v.y);}
   return {floor:Math.max(0.7,-min+0.04),top:max};
 }
-function carFloorY(c){return carVerticalBounds(c).floor;}
+function carFloorY(c){return rampSurfaceHeight(c.p.x,c.p.z)+carVerticalBounds(c).floor;}
 // La gravedad hace girar el auto hacia la cara que esté apoyada en el piso.
 // La altura mínima del centro de masa depende de la orientación y del tamaño.
 function stepGroundTilt(c,dt){
@@ -1305,6 +1325,8 @@ function stepCar(c,dt){
     }
     const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw),rx=Math.cos(c.yaw),rz=-Math.sin(c.yaw);
     let vf=c.v.x*fx+c.v.z*fz,vr=c.v.x*rx+c.v.z*rz;
+    const rampStep=0.2,gradeX=(rampSurfaceHeight(c.p.x+rampStep,c.p.z)-rampSurfaceHeight(c.p.x-rampStep,c.p.z))/(2*rampStep),gradeZ=(rampSurfaceHeight(c.p.x,c.p.z+rampStep)-rampSurfaceHeight(c.p.x,c.p.z-rampStep))/(2*rampStep);
+    c.v.x-=G*gradeX*dt;c.v.z-=G*gradeZ*dt;
     let th=i.y;
     if(th*vf<0)vf+=th*55*dt;else vf+=th*24*dt;
     if(Math.abs(th)<0.05)vf*=Math.exp(-0.9*dt);
@@ -1313,7 +1335,8 @@ function stepCar(c,dt){
     vr*=i.drift?Math.exp(-2.4*dt):Math.exp(-14*dt);
     const tr=Math.max(2.2,5.2-Math.abs(vf)/14)*(i.drift?1.9:1);
     c.yaw-=i.x*tr*Math.max(-1,Math.min(1,vf/6))*dt;
-    c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;c.v.y=0;c.p.y=carFloorY(c);
+    c.v.x=fx*vf+rx*vr;c.v.z=fz*vf+rz*vr;
+    c.v.x-=G*gradeX*dt;c.v.z-=G*gradeZ*dt;c.v.y=0;c.p.y=carFloorY(c);
     stepGroundTilt(c,dt);c.flip=0;
     c.jumps=1;c.jt=0;
     if(jp){c.v.y=11;c.ground=false;c.p.y=carFloorY(c)+0.05;c.jt=0;c.jumpHoldT=0;c.jumpHoldActive=true;c.lastJumpTap=performance.now();if(c.human)sfxWhoosh(350,0.18,0.14);}
@@ -1530,10 +1553,10 @@ function carBall(c){
 }
 function stepBall(dt){
   ball.v.y-=G*0.72*dt;ball.v.multiplyScalar(1-0.012*dt);if(ball.v.y>31)ball.v.y=31;
-  if(ball.p.y<=BR+0.04){const rollDrag=Math.exp(-0.42*dt);ball.v.x*=rollDrag;ball.v.z*=rollDrag;}
+  const floorBefore=rampSurfaceHeight(ball.p.x,ball.p.z);if(ball.p.y<=BR+floorBefore+0.04){const rollDrag=Math.exp(-0.42*dt);ball.v.x*=rollDrag;ball.v.z*=rollDrag;}
   ball.p.addScaledVector(ball.v,dt);
-  const e=0.72;
-  if(ball.p.y<BR){ball.p.y=BR;if(ball.v.y<0)ball.v.y*=-0.72;if(Math.abs(ball.v.y)<1.3)ball.v.y=0;const f=Math.exp(-0.35*dt);ball.v.x*=f;ball.v.z*=f;}
+  const e=0.72,floorY=BR+rampSurfaceHeight(ball.p.x,ball.p.z);
+  if(ball.p.y<floorY){ball.p.y=floorY;const normal=rampSurfaceNormal(ball.p.x,ball.p.z),normalSpeed=ball.v.dot(normal);if(normalSpeed<0)ball.v.addScaledVector(normal,-1.72*normalSpeed);if(Math.abs(normalSpeed)<1.3){const f=Math.exp(-0.35*dt);ball.v.x*=f;ball.v.z*=f;}}
   if(ball.p.y>H-BR){ball.p.y=H-BR;if(ball.v.y>0)ball.v.y*=-e;}
   const az=Math.abs(ball.p.z),sz=Math.sign(ball.p.z);
   const mouth=Math.abs(ball.p.x)<GW-BR*0.4&&ball.p.y<GH-BR*0.4;
@@ -1625,9 +1648,16 @@ function sfxHorn(){beep(220,0.9,'sawtooth',0.18);beep(277,0.9,'sawtooth',0.14);b
 function beep(f,d,t='sine',v=0.2){if(!ac||muted)return;const o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+d);o.connect(g).connect(effectsBus);o.start();o.stop(ac.currentTime+d);}
 // ---------- HUD
 const bcv=$('bc2').getContext('2d');
-function drawBoost(){const c=human;const b=c?c.boost:0;bcv.clearRect(0,0,90,90);bcv.lineWidth=10;bcv.strokeStyle='#0008';bcv.beginPath();bcv.arc(45,45,36,0,7);bcv.stroke();
-  bcv.strokeStyle=c&&c.in.boost&&b>0?'#fff':'#ff9a2e';bcv.beginPath();bcv.arc(45,45,36,-Math.PI/2,-Math.PI/2+b/100*Math.PI*2);bcv.stroke();
-  bcv.fillStyle='#fff';bcv.font='bold 26px Arial';bcv.textAlign='center';bcv.fillText(Math.round(b),45,54);}
+function drawBoost(){
+  const c=human,b=Math.max(0,Math.min(100,c?c.boost:0)),pct=b/100,start=-Math.PI/2,end=start+pct*Math.PI*2;
+  bcv.clearRect(0,0,90,90);bcv.lineCap='round';
+  // Track and ten readable tick marks make remaining boost easier to estimate at a glance.
+  bcv.lineWidth=9;bcv.strokeStyle='#000b';bcv.beginPath();bcv.arc(45,45,35,0,Math.PI*2);bcv.stroke();
+  for(let i=0;i<10;i++){const a=start+i*Math.PI*0.2,inner=29,outer=40;bcv.beginPath();bcv.lineWidth=i%2===0?2:1;bcv.strokeStyle=i*0.1<=pct?'#fff9':'#c7d6e555';bcv.moveTo(45+Math.cos(a)*inner,45+Math.sin(a)*inner);bcv.lineTo(45+Math.cos(a)*outer,45+Math.sin(a)*outer);bcv.stroke();}
+  if(pct>0){const color=pct<=0.2?'#ff4d5e':pct<=0.5?'#ffd34e':'#ff9a2e';bcv.shadowColor=color;bcv.shadowBlur=c&&c.in.boost?14:7;bcv.lineWidth=7;bcv.strokeStyle=c&&c.in.boost?'#fff':color;bcv.beginPath();bcv.arc(45,45,35,start,end);bcv.stroke();bcv.shadowBlur=0;}
+  bcv.fillStyle=pct<=0.2?'#ff8892':'#fff';bcv.font='bold 25px Arial';bcv.textAlign='center';bcv.textBaseline='middle';bcv.fillText(String(Math.round(b)),45,44);
+  bcv.fillStyle='#dcecff';bcv.font='bold 8px Arial';bcv.fillText('BOOST',45,62);
+}
 function fmt(t){t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 function msg(t,col){$('msg').textContent=t;$('msg').style.color=col||'#fff';$('msg').classList.remove('goal-celebration','countdown');$('msg').dataset.countText='';}
 function countMsg(t){const e=$('msg');if(e.dataset.countText===t)return;e.dataset.countText=t;e.textContent=t;e.style.color='#fff';e.classList.remove('goal-celebration','countdown');void e.offsetWidth;e.classList.add('countdown');}
