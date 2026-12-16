@@ -422,25 +422,33 @@ for(const s of[-1,1]){
   const fr=new THREE.Mesh(new THREE.BoxGeometry(GW*2+1,0.8,0.8),new THREE.MeshBasicMaterial({color:col}));fr.position.set(0,GH,s*L);scene.add(fr);
   for(const x of[-GW,GW]){const p=new THREE.Mesh(new THREE.BoxGeometry(0.8,GH,0.8),new THREE.MeshBasicMaterial({color:col}));p.position.set(x,GH/2,s*L);scene.add(p);}
 }
-// Rampas manejables que conectan suavemente la cancha con las paredes laterales.
-const RAMP_RISE=14,RAMP_START=RAMP_RISE*Math.PI/2,rampGroup=new THREE.Group();
-function rampProfile(inset){const t=Math.max(0,Math.min(1,(RAMP_START-inset)/RAMP_START));return RAMP_RISE*(1-Math.cos(t*Math.PI/2));}
-function rampSurfaceHeight(x,z){let h=0;const sideInset=W-Math.abs(x),endInset=L-Math.abs(z);if(sideInset<RAMP_START)h=Math.max(h,rampProfile(sideInset));if(Math.abs(x)>GW+2&&endInset<RAMP_START)h=Math.max(h,rampProfile(endInset));return h;}
-function rampSurfaceNormal(x,z,out=new THREE.Vector3()){const d=0.2,dx=(rampSurfaceHeight(x+d,z)-rampSurfaceHeight(x-d,z))/(2*d),dz=(rampSurfaceHeight(x,z+d)-rampSurfaceHeight(x,z-d))/(2*d);return out.set(-dx,1,-dz).normalize();}
-function addDriveRamp(length,alongZ,sign,offset=0){
-  const verts=[],idx=[],depthSteps=20,longSteps=Math.max(8,Math.ceil(length/5));
-  for(let d=0;d<=depthSteps;d++)for(let a=0;a<=longSteps;a++){
-    const inset=RAMP_START-RAMP_START*d/depthSteps,along=-length/2+length*a/longSteps;let x,z;
-    if(alongZ){x=sign*(W-inset);z=along+offset;}else{x=along+offset;z=sign*(L-inset);}
-    verts.push(x,rampProfile(inset)+0.025,z);
-    if(d<depthSteps&&a<longSteps){const k=d*(longSteps+1)+a;if(alongZ)idx.push(k,k+longSteps+1,k+1,k+1,k+longSteps+1,k+longSteps+2);else idx.push(k,k+1,k+longSteps+1,k+1,k+longSteps+2,k+longSteps+1);}
-  }
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();
-  const color=sign<0?0x398bd1:0xd58a44,mesh=new THREE.Mesh(geo,new THREE.MeshPhongMaterial({color,shininess:36,specular:0x8299aa,side:THREE.DoubleSide}));mesh.receiveShadow=true;rampGroup.add(mesh);
+// Rampas compactas y continuas: una sola malla evita cruces en las esquinas.
+const RAMP_RISE=7,RAMP_WIDTH=11,rampGroup=new THREE.Group();
+function rampProfile(inset){const t=Math.max(0,Math.min(1,(RAMP_WIDTH-inset)/RAMP_WIDTH));return RAMP_RISE*(1-Math.cos(t*Math.PI/2));}
+function rampSurfaceHeight(x,z){
+  const side=rampProfile(W-Math.abs(x));
+  const t=Math.max(0,Math.min(1,(Math.abs(x)-(GW+1))/4)),goalFade=t*t*(3-2*t);
+  const end=rampProfile(L-Math.abs(z))*goalFade;
+  if(side<=0)return end;if(end<=0)return side;
+  const k=0.8,d=Math.abs(side-end);
+  return (side+end+Math.sqrt(d*d+k*k)-k)/2;
 }
-for(const side of[-1,1])addDriveRamp(L*2,true,side);
-for(const side of[-1,1])for(const goalSide of[-1,1])addDriveRamp(W-GW-2,false,side,goalSide*(GW+2+(W-GW-2)/2));
-scene.add(rampGroup);
+function rampSurfaceNormal(x,z,out=new THREE.Vector3()){const d=0.2,dx=(rampSurfaceHeight(x+d,z)-rampSurfaceHeight(x-d,z))/(2*d),dz=(rampSurfaceHeight(x,z+d)-rampSurfaceHeight(x,z-d))/(2*d);return out.set(-dx,1,-dz).normalize();}
+(function addUnifiedDriveRamps(){
+  const step=1,nx=Math.round(W*2/step),nz=Math.round(L*2/step),verts=[],colors=[],idx=[];
+  for(let iz=0;iz<=nz;iz++)for(let ix=0;ix<=nx;ix++){
+    const x=-W+ix*step,z=-L+iz*step,h=rampSurfaceHeight(x,z);verts.push(x,h+0.025,z);
+    let col;if(W-Math.abs(x)<=L-Math.abs(z)||Math.abs(x)<=GW+2)col=x<0?0x398bd1:0xd58a44;else col=z<0?0x398bd1:0xd58a44;
+    colors.push(((col>>16)&255)/255,((col>>8)&255)/255,(col&255)/255);
+  }
+  for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){
+    const a=iz*(nx+1)+ix,b=a+1,c=a+nx+1,d=c+1;
+    if(Math.max(verts[a*3+1],verts[b*3+1],verts[c*3+1],verts[d*3+1])<=0.04)continue;
+    idx.push(a,c,b,b,c,d);
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(idx);geo.computeVertexNormals();
+  const mat=new THREE.MeshPhongMaterial({vertexColors:true,shininess:36,specular:0x8299aa,side:THREE.DoubleSide});const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;rampGroup.add(mesh);scene.add(rampGroup);
+})();
 const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W*2,H,L*2)),new THREE.LineBasicMaterial({color:0x66aaff}));edge.position.y=H/2;scene.add(edge);
 
 // ---------- estadio: tribunas, público, torres de luz, anillo y cartelería
@@ -920,14 +928,14 @@ function stepWallCar(c,dt){
   c.p.addScaledVector(c.v,dt);
   if(c.wall==='x+'||c.wall==='x-'){
     c.p.x=c.wall==='x+'?W-1.25:-W+1.25;
-    if(c.p.y<0.88){leaveWall(c,'air');}
+    if(c.p.y<=rampSurfaceHeight(c.p.x,c.p.z)+1.25&&c.v.y<=0){c.p.x+=c.wallUp.x*0.15;leaveWall(c,'air');c.v.y=Math.min(c.v.y,-1);}
     else if(c.p.y+carVerticalBounds(c).top>H-0.04){c.p.y=H-carVerticalBounds(c).top-0.04;leaveWall(c,'air');c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);}
     c.p.z=Math.max(-L+1.5,Math.min(L-1.5,c.p.z));
   }else if(c.wall==='z+'||c.wall==='z-'){
     c.p.z=c.wall==='z+'?L-1.25:-L+1.25;
     if(Math.abs(c.p.x)<GW+1){const zp=c.wall==='z+';leaveWall(c,'air');c.p.z=zp?L-1.5:-L+1.5;c.v.z+=zp?-4:4;}
     c.p.x=Math.max(-W+1.5,Math.min(W-1.5,c.p.x));
-    if(c.p.y<0.88){leaveWall(c,'air');}
+    if(c.p.y<=rampSurfaceHeight(c.p.x,c.p.z)+1.25&&c.v.y<=0){c.p.z+=c.wallUp.z*0.15;leaveWall(c,'air');c.v.y=Math.min(c.v.y,-1);}
     else if(c.p.y+carVerticalBounds(c).top>H-0.04){c.p.y=H-carVerticalBounds(c).top-0.04;leaveWall(c,'air');c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);}
   }else{
     leaveWall(c,'air');c.v.y=-Math.max(3,Math.abs(c.v.y)*0.25);
@@ -1326,7 +1334,6 @@ function stepCar(c,dt){
     const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw),rx=Math.cos(c.yaw),rz=-Math.sin(c.yaw);
     let vf=c.v.x*fx+c.v.z*fz,vr=c.v.x*rx+c.v.z*rz;
     const rampStep=0.2,gradeX=(rampSurfaceHeight(c.p.x+rampStep,c.p.z)-rampSurfaceHeight(c.p.x-rampStep,c.p.z))/(2*rampStep),gradeZ=(rampSurfaceHeight(c.p.x,c.p.z+rampStep)-rampSurfaceHeight(c.p.x,c.p.z-rampStep))/(2*rampStep);
-    c.v.x-=G*gradeX*dt;c.v.z-=G*gradeZ*dt;
     let th=i.y;
     if(th*vf<0)vf+=th*55*dt;else vf+=th*24*dt;
     if(Math.abs(th)<0.05)vf*=Math.exp(-0.9*dt);
@@ -1421,7 +1428,7 @@ function stepCar(c,dt){
     const roofLimit=H-carVerticalBounds(c).top-0.04;if(c.p.y>roofLimit){c.p.y=roofLimit;if(c.v.y>0)c.v.y=-Math.max(1.5,c.v.y*0.22);}
     }
   }
-  if(c.ground)c.p.addScaledVector(c.v,dt);
+  if(c.ground){c.p.addScaledVector(c.v,dt);c.p.y=carFloorY(c);}
   // Attach to vertical walls at speed; jump detaches, roof connects from the wall.
   const inGoalX=Math.abs(c.p.x)<GW-1.2;
   c.wallCool=Math.max(0,(c.wallCool||0)-dt);
