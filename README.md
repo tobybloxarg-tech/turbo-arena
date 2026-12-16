@@ -25,7 +25,7 @@ La versión disponible es una compilación de desarrollo; todavía no fue verifi
 - Entrenamiento y partidos con bots; la dificultad se ajusta automáticamente. Los pinch requieren velocidad, ángulo y compresión; no hay apuntado automático al arco.
 - Cuatro mapas: estadio, playa, casa y mesa.
 - Rampas curvas más compactas integradas a la cancha para subir con el auto hacia las paredes.
-- Garaje con autos, colores y estelas de turbo; progreso por experiencia.
+- Garaje con autos deportivos originales: carrocerías bajas, ruedas con llantas, paragolpes, parrilla y alerones; colores y estelas de turbo, con progreso por experiencia.
 - Opciones de cámara, sonido y controles, chat y estadísticas de partido.
 - Modo multijugador por red local Wi-Fi, sujeto a pruebas de compatibilidad.
 - Evento navideño con nieve y decoración en mapas y autos.

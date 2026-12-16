@@ -759,15 +759,27 @@ function makeCar(team,human,role,color,model=0){
   const accent=M.stripe==null?(team===0?0x65caff:0xffc36b):M.stripe;
   const stripeMat=new THREE.MeshBasicMaterial({color:accent});
   for(const sx of[-1,1]){const stripe=new THREE.Mesh(new THREE.BoxGeometry(0.11,0.035,M.l*0.78),stripeMat);stripe.position.set(sx*0.28,M.h*0.48-0.06,0);g.add(stripe);}
-  // faros blancos/azules, pilotos rojos y tomas de aire
+  // Frente de auto de pista: splitter bajo y parrilla con lamas, manteniendo identidad propia.
+  const splitter=new THREE.Mesh(new THREE.BoxGeometry(M.w*1.12,0.1,0.48),dark);splitter.position.set(0,-0.37,M.l*0.48);g.add(splitter);
+  const grille=new THREE.Mesh(new THREE.BoxGeometry(M.w*0.42,0.24,0.08),dark);grille.position.set(0,-0.04,M.l*0.5+0.075);g.add(grille);
+  for(let k=0;k<3;k++){const slat=new THREE.Mesh(new THREE.BoxGeometry(M.w*0.34,0.025,0.035),new THREE.MeshBasicMaterial({color:0x8498aa}));slat.position.set(0,-0.11+k*0.07,M.l*0.5+0.12);g.add(slat);}
+  // Faros blancos/azules, pilotos rojos y tomas de aire.
   for(const sx of[-1,1]){
     const lamp=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.18,0.08),new THREE.MeshBasicMaterial({color:0x9eeaff}));lamp.position.set(sx*M.w*0.34,0.03,M.l*0.5+0.04);g.add(lamp);
     const tail=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.14,0.08),new THREE.MeshBasicMaterial({color:0xff3249}));tail.position.set(sx*M.w*0.34,0.02,-M.l*0.5-0.04);g.add(tail);
     const intake=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.16,0.22),dark);intake.position.set(sx*0.72,0.16,M.l*0.18);g.add(intake);
   }
   const shield=new THREE.Mesh(new THREE.SphereGeometry(2.9,14,10),new THREE.MeshBasicMaterial({color:0x74eaff,wireframe:true,transparent:true,opacity:0.32,depthWrite:false}));shield.position.y=0.35;shield.visible=false;shield.renderOrder=2;g.add(shield);
-  const wing=new THREE.Mesh(new THREE.BoxGeometry(2,0.12,0.62),dark);wing.position.set(0,0.7,-1.7);if(M.wing)g.add(wing);
-  if(M.wing){for(const sx of[-0.65,0.65]){const sup=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.42,0.12),dark);sup.position.set(sx,0.48,-M.l*0.45);g.add(sup);}}
+  // Alerón deportivo propio: plano ancho, soportes y endplates en los modelos equipados.
+  if(M.wing){
+    const wingY=Math.max(0.62,M.h*0.78),wingZ=-M.l*0.43,wingSpan=M.w*1.12;
+    const wing=new THREE.Mesh(new THREE.BoxGeometry(wingSpan,0.14,0.52),paint);wing.position.set(0,wingY,wingZ);g.add(wing);
+    const lip=new THREE.Mesh(new THREE.BoxGeometry(wingSpan*0.92,0.09,0.14),stripeMat);lip.position.set(0,wingY-0.035,wingZ-0.23);g.add(lip);
+    for(const sx of[-1,1]){
+      const sup=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.38,0.15),dark);sup.position.set(sx*wingSpan*0.31,wingY-0.24,wingZ+0.04);g.add(sup);
+      const plate=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.25,0.46),dark);plate.position.set(sx*wingSpan*0.49,wingY-0.02,wingZ);g.add(plate);
+    }
+  }
   if(M.style==='compact'){const scoop=new THREE.Mesh(new THREE.BoxGeometry(0.46,0.18,0.38),dark);scoop.position.set(0,0.77,-0.45);g.add(scoop);}
   if(M.style==='rally'){for(const sx of[-1,1]){const pod=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.2,0.72),stripeMat);pod.position.set(sx*M.w*0.5,0.12,0.62);g.add(pod);}}
   if(M.style==='interceptor'){for(const sx of[-1,1]){const blade=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.22,1.25),stripeMat);blade.position.set(sx*(M.w*0.5+0.12),-0.06,0.25);g.add(blade);}}
@@ -776,11 +788,16 @@ function makeCar(team,human,role,color,model=0){
   if(M.style==='van'){const roofBox=new THREE.Mesh(new THREE.BoxGeometry(M.w*.72,.18,M.l*.48),paint);roofBox.position.set(0,1.03,-.12);g.add(roofBox);}
   if(M.style==='cyber'){for(const sx of[-1,1]){const fin=new THREE.Mesh(new THREE.BoxGeometry(.16,.5,.9),stripeMat);fin.position.set(sx*1.02,.25,-.4);g.add(fin);}}
   // neumáticos con llantas y tuercas, no solo cilindros negros
-  const wm=new THREE.MeshLambertMaterial({color:0x111318}),hub=new THREE.MeshLambertMaterial({color:accent});
+  const wm=new THREE.MeshLambertMaterial({color:0x111318}),hub=new THREE.MeshPhongMaterial({color:accent,shininess:105,specular:0xcbd7e8}),metal=new THREE.MeshPhongMaterial({color:0xb8c7d6,shininess:130,specular:0xffffff});
   for(const[x,z]of[[-1.05,1.2],[1.05,1.2],[-1.05,-1.2],[1.05,-1.2]]){
-    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,0.4,14),wm);w.rotation.z=Math.PI/2;w.position.set(x,-0.4,z);g.add(w);
-    const h=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.43,12),hub);h.rotation.z=Math.PI/2;h.position.set(x,-0.4,z);g.add(h);
-    const bolt=new THREE.Mesh(new THREE.SphereGeometry(0.06,6,5),new THREE.MeshBasicMaterial({color:0xffffff}));bolt.position.set(x+(x>0?0.23:-0.23),-0.4,z);g.add(bolt);
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.48,16),wm);w.rotation.z=Math.PI/2;w.position.set(x,-0.4,z);g.add(w);
+    const disk=new THREE.Mesh(new THREE.CylinderGeometry(0.33,0.33,0.06,16),metal);disk.rotation.z=Math.PI/2;disk.position.set(x+(x>0?0.23:-0.23),-0.4,z);g.add(disk);
+    const h=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.25,0.50,12),hub);h.rotation.z=Math.PI/2;h.position.set(x,-0.4,z);g.add(h);
+    const star=new THREE.Shape();for(let k=0;k<10;k++){const a=k*Math.PI/5,r=k%2===0?0.27:0.11,px=Math.cos(a)*r,py=Math.sin(a)*r;if(k===0)star.moveTo(px,py);else star.lineTo(px,py);}star.closePath();
+    const spokes=new THREE.Mesh(new THREE.ShapeGeometry(star),metal);spokes.material.side=THREE.DoubleSide;spokes.rotation.y=Math.PI/2;spokes.position.set(x+(x>0?0.255:-0.255),-0.4,z);g.add(spokes);
+    const bolt=new THREE.Mesh(new THREE.SphereGeometry(0.065,8,6),new THREE.MeshBasicMaterial({color:0xf5fbff}));bolt.position.set(x+(x>0?0.27:-0.27),-0.4,z);g.add(bolt);
+    // Arco de guardabarro sobre cada neumático, para que las ruedas queden integradas a la carrocería.
+    {const pts=[];for(let j=0;j<=12;j++){const a=Math.PI*j/12;pts.push(new THREE.Vector3(x+(x>0?0.08:-0.08),-0.4+Math.sin(a)*0.56,z+Math.cos(a)*0.56));}const flare=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),16,0.07,5,false),paint);g.add(flare);}
   }
   // luz baja bajo el chasis y dos tubos de escape
   const under=new THREE.Mesh(new THREE.BoxGeometry(M.w*0.78,0.035,M.l*0.62),new THREE.MeshBasicMaterial({color:accent,transparent:true,opacity:0.55}));under.position.y=-0.46;g.add(under);
