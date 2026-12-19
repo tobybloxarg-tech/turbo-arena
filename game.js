@@ -52,7 +52,7 @@ let gameVolume=0.7,effectsVolume=0.8,airSteerSensitivity=1,airRollSensitivity=1,
 let cameraDistance=7,cameraHeight=0,cameraAngle=26,cameraFov=95,cameraFollowSpeed=10,cameraSwitchSpeed=8,cameraSensitivity=1,cameraShakeEnabled=true,cameraShakePower=0;
 try{const v=localStorage.getItem('ta-volume-game'),e=localStorage.getItem('ta-volume-effects'),as=Number(localStorage.getItem('ta-air-steer')),ar=Number(localStorage.getItem('ta-air-roll')),fr=localStorage.getItem('ta-flip-reset'),readCam=(key,fallback,lo,hi)=>{const n=Number(localStorage.getItem('ta-cam-'+key));return Number.isFinite(n)&&n>=lo&&n<=hi?n:fallback;};if(v!==null)gameVolume=Math.max(0,Math.min(1,Number(v)||0));if(e!==null)effectsVolume=Math.max(0,Math.min(1,Number(e)||0));if(as)airSteerSensitivity=Math.max(.5,Math.min(1.5,as));if(ar)airRollSensitivity=Math.max(.5,Math.min(1.5,ar));if(fr!==null)flipResetEnabled=fr!=='0';cameraDistance=readCam('distance',7,7,22);cameraHeight=readCam('height',0,-3,9);cameraAngle=readCam('angle',26,10,55);cameraFov=readCam('fov',95,55,95);cameraFollowSpeed=readCam('follow',10,2,20);cameraSwitchSpeed=readCam('switch',8,2,20);cameraSensitivity=readCam('sensitivity',1,.5,2);const shake=localStorage.getItem('ta-cam-shake');if(shake!==null)cameraShakeEnabled=shake!=='0';}catch(e){}
 try{const m=Number(localStorage.getItem('ta-car-model')),c=Number(localStorage.getItem('ta-car-color'));cfg.model=progress.unlockedModels.includes(m)?m:0;cfg.color=progress.unlockedColors.some(id=>COLOR_PALETTE[id].hex===c)?c:COLOR_PALETTE[0].hex;const b=Number(localStorage.getItem('ta-boost-style'));cfg.boost=progress.unlockedBoosts.includes(b)?b:0;}catch(e){cfg.model=0;cfg.color=COLOR_PALETTE[0].hex;cfg.boost=0;}
-let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,fieldCanvas=null,fieldTexture=null,stadiumGroup=null,mapDressings={},playerName='Tobi',manualResolution=1,adaptiveEnabled=true,reflectionsEnabled=true,brightness=1;
+let graphicsMode='lite',shadowMode='simple',effectsOn=true,showPerf=false,fpsFrames=0,fpsLast=performance.now(),fpsDisplay=0,fieldMesh=null,fieldCanvas=null,fieldTexture=null,stadiumGroup=null,mapDressings={},playerName='Tobi',manualResolution=1,adaptiveEnabled=true,nativeResolution=false,reflectionsEnabled=true,brightness=1.2;
 let lanRole=null,lanRemote=null,lanGameStarted=false,lanNetTimer=0,lanSnapshotTimer=0,lanInputAge=1,lanRemoteInput={x:0,y:0,jump:false,boost:false,drift:false,roll:0},lanClientTargets=null;
 let cur={mode:3,diff:1,dur:180};
 let tourney=null;const TR={rounds:4,diffs:[3,3,3,3],dur:120,names:['Los Rojos','Cometas FC','Titanes','Campeones']};
@@ -65,8 +65,8 @@ nameInput.addEventListener('focus',()=>{if(nameInput.value==='Tobi')nameInput.se
 nameInput.addEventListener('blur',()=>{nameInput.value=playerName;updateProfileUI();});
 $('po').addEventListener('click',e=>{
   const preset=e.target.closest('[data-gfx]'),sh=e.target.closest('[data-shadow]'),ef=e.target.closest('[data-fx]'),ad=e.target.closest('[data-adaptive]'),rf=e.target.closest('[data-reflections]');
-  if(preset){graphicsMode=preset.dataset.gfx;shadowMode=['ultra','real'].includes(graphicsMode)?'dynamic':['good','lite','performance'].includes(graphicsMode)?'simple':'none';effectsOn=!['off','perf'].includes(graphicsMode);reflectionsEnabled=['ultra','real','good'].includes(graphicsMode);applyGraphics();}
-  if(ad){adaptiveEnabled=ad.dataset.adaptive==='on';adaptiveScale=1;try{localStorage.setItem('ta-adaptive',adaptiveEnabled?'1':'0');}catch(err){}setAdaptiveResolution();}
+  if(preset){graphicsMode=preset.dataset.gfx;shadowMode=['ultra','real'].includes(graphicsMode)?'dynamic':['good','lite','performance'].includes(graphicsMode)?'simple':'none';effectsOn=!['off','perf'].includes(graphicsMode);reflectionsEnabled=['ultra','real','good'].includes(graphicsMode);nativeResolution=false;adaptiveEnabled=true;try{localStorage.setItem('ta-native-resolution','0');localStorage.setItem('ta-adaptive','1');}catch(err){}applyGraphics();}
+  if(ad){adaptiveEnabled=ad.dataset.adaptive==='on';if(adaptiveEnabled)nativeResolution=false;adaptiveScale=1;adaptiveLowSamples=adaptiveHighSamples=0;try{localStorage.setItem('ta-native-resolution',nativeResolution?'1':'0');localStorage.setItem('ta-adaptive',adaptiveEnabled?'1':'0');}catch(err){}setAdaptiveResolution();}
   if(rf){reflectionsEnabled=rf.dataset.reflections==='on';try{localStorage.setItem('ta-reflections',reflectionsEnabled?'1':'0');}catch(err){}applyGraphics();}
   if(sh){shadowMode=sh.dataset.shadow;applyGraphics();}
   if(ef){effectsOn=ef.dataset.fx==='on';applyGraphics();}
@@ -81,8 +81,9 @@ document.querySelectorAll('#optionTabs [data-otab]').forEach(b=>b.addEventListen
 }));
 function setVolume(kind,value){const v=Math.max(0,Math.min(100,Number(value)))/100;if(kind==='game')gameVolume=v;else effectsVolume=v;const pct=Math.round(v*100);$(kind+'VolumeValue').textContent=pct+'%';try{localStorage.setItem('ta-volume-'+kind,String(v));}catch(e){}updateAudioGains();}
 for(const kind of ['game','effects']){const el=$(kind+'Volume');el.value=Math.round((kind==='game'?gameVolume:effectsVolume)*100);$(kind+'VolumeValue').textContent=el.value+'%';el.addEventListener('input',()=>setVolume(kind,el.value));}
-$('renderBrightness').addEventListener('input',()=>{brightness=Math.max(.7,Math.min(1.3,Number($('renderBrightness').value)/100));$('renderBrightnessValue').textContent=Math.round(brightness*100)+'%';try{localStorage.setItem('ta-brightness',String(brightness));}catch(e){}renderer.toneMappingExposure=brightness*(graphicsMode==='ultra'?1.12:['real','good'].includes(graphicsMode)?1.06:1);});
-$('renderResolution').addEventListener('input',()=>{manualResolution=Math.max(0.1,Math.min(1,Number($('renderResolution').value)/100));$('renderResolutionValue').textContent=Math.round(manualResolution*100)+'%';try{localStorage.setItem('ta-render-resolution',String(manualResolution));}catch(e){}setAdaptiveResolution();});
+$('renderBrightness').addEventListener('input',()=>{brightness=Math.max(1,Math.min(1.8,Number($('renderBrightness').value)/100));$('renderBrightnessValue').textContent=Math.round(brightness*100)+'%';try{localStorage.setItem('ta-brightness-v2',String(brightness));}catch(e){}renderer.toneMappingExposure=brightness*(graphicsMode==='ultra'?1.12:['real','good'].includes(graphicsMode)?1.06:1);});
+$('nativeResolution').addEventListener('click',()=>{nativeResolution=!nativeResolution;manualResolution=1;adaptiveScale=1;adaptiveEnabled=!nativeResolution;adaptiveLowSamples=adaptiveHighSamples=0;try{localStorage.setItem('ta-native-resolution',nativeResolution?'1':'0');localStorage.setItem('ta-adaptive',adaptiveEnabled?'1':'0');localStorage.setItem('ta-render-resolution','1');}catch(e){}setAdaptiveResolution();syncGraphicsButtons();});
+$('renderResolution').addEventListener('input',()=>{manualResolution=Math.max(0.1,Math.min(1,Number($('renderResolution').value)/100));nativeResolution=manualResolution>=1;adaptiveEnabled=!nativeResolution;$('renderResolutionValue').textContent=Math.round(manualResolution*100)+'% · '+(nativeResolution?'NATIVA':'ESCALADA');try{localStorage.setItem('ta-native-resolution',nativeResolution?'1':'0');localStorage.setItem('ta-adaptive',adaptiveEnabled?'1':'0');localStorage.setItem('ta-render-resolution',String(manualResolution));}catch(e){}setAdaptiveResolution();syncGraphicsButtons();});
 function setAirSensitivity(kind,value){const v=Math.max(50,Math.min(150,Number(value)))/100;if(kind==='steer')airSteerSensitivity=v;else airRollSensitivity=v;$(kind+'SensitivityValue').textContent=Math.round(v*100)+'%';try{localStorage.setItem(kind==='steer'?'ta-air-steer':'ta-air-roll',String(v));}catch(e){}}
 for(const kind of ['steer','roll']){const el=$(kind+'Sensitivity');el.value=Math.round((kind==='steer'?airSteerSensitivity:airRollSensitivity)*100);$(kind+'SensitivityValue').textContent=el.value+'%';el.addEventListener('input',()=>setAirSensitivity(kind,el.value));}
 function syncFlipResetButton(){document.querySelectorAll('[data-flip-reset]').forEach(b=>{const active=b.dataset.flipReset==='on';b.classList.toggle('on',active===flipResetEnabled);b.textContent=active?'Flip reset · ACTIVADO':'Flip reset · DESACTIVADO';});}
@@ -301,7 +302,7 @@ function sendLanInput(dt){if(lanRole!=='client'||!lanGameStarted||!window.LanBri
 function sendLanSnapshot(dt){if(lanRole!=='host'||!lanGameStarted||!window.LanBridge)return;lanSnapshotTimer-=dt;if(lanSnapshotTimer>0)return;lanSnapshotTimer=1/30;const data={type:'snapshot',state,message:$('msg').textContent,score,timeLeft,overtime,cars:cars.map(c=>({name:c.playerName,color:c.color,model:c.model,x:c.p.x,y:c.p.y,z:c.p.z,yaw:c.yaw,pitch:c.pitch,roll:c.roll,q:c.g.quaternion.toArray(),vel:c.v.toArray(),boost:c.boost,ground:c.ground,wall:!!c.wall,dead:c.dead,respawnShield:c.respawnShield,visible:c.g.visible,stats:c.stats})),ball:{x:ball.p.x,y:ball.p.y,z:ball.p.z,vx:ball.v.x,vy:ball.v.y,vz:ball.v.z}};window.LanBridge.send(JSON.stringify(data));}
 
 // ---------- renderer / scene
-const renderer=new THREE.WebGLRenderer({antialias:false});
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 renderer.domElement.id='gl';renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
 renderer.shadowMap.enabled=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 // Reflejo de ambiente precalculado: no dibuja la escena seis veces por frame.
@@ -316,13 +317,13 @@ for(let face=0;face<6;face++){
 }
 const arenaReflection=new THREE.CubeTexture(reflectionFaces);arenaReflection.colorSpace=THREE.SRGBColorSpace;arenaReflection.needsUpdate=true;
 let adaptiveScale=1,adaptiveLowSamples=0,adaptiveHighSamples=0,adaptiveLast=performance.now();
-function graphicsPixelRatio(){const cap=graphicsMode==='ultra'?1.5:['real','good'].includes(graphicsMode)?1.25:graphicsMode==='lite'?1.1:['performance','perf','off'].includes(graphicsMode)?0.75:0.9;return Math.min(devicePixelRatio||1,cap)*Math.max(0.1,manualResolution*adaptiveScale);}
+function graphicsPixelRatio(){const deviceRatio=Math.max(1,devicePixelRatio||1);if(nativeResolution)return deviceRatio;const cap=graphicsMode==='ultra'?1.8:['real','good'].includes(graphicsMode)?1.65:graphicsMode==='lite'?1.5:['performance','perf','off'].includes(graphicsMode)?0.7:1;return Math.min(deviceRatio,cap)*Math.max(0.1,manualResolution*adaptiveScale);}
 function setAdaptiveResolution(){renderer.setPixelRatio(graphicsPixelRatio());}
 function adaptiveGraphics(now,fps){
-  if(!adaptiveEnabled||document.hidden||!['play','count'].includes(state)){adaptiveLowSamples=adaptiveHighSamples=0;adaptiveLast=now;return;}
+  if(!adaptiveEnabled||nativeResolution||document.hidden||!['play','count'].includes(state)){adaptiveLowSamples=adaptiveHighSamples=0;adaptiveLast=now;return;}
   if(now-adaptiveLast<3000)return;adaptiveLast=now;
-  if(fps<35){adaptiveLowSamples++;adaptiveHighSamples=0;}else if(fps>55){adaptiveHighSamples++;adaptiveLowSamples=0;}else{adaptiveLowSamples=adaptiveHighSamples=0;}
-  if(adaptiveLowSamples>=2&&adaptiveScale>0.55){adaptiveScale=Math.max(0.55,adaptiveScale-0.1);setAdaptiveResolution();adaptiveLowSamples=0;}
+  if(fps<40){adaptiveLowSamples++;adaptiveHighSamples=0;}else if(fps>57){adaptiveHighSamples++;adaptiveLowSamples=0;}else{adaptiveLowSamples=adaptiveHighSamples=0;}
+  if(adaptiveLowSamples>=2&&adaptiveScale>0.5){adaptiveScale=Math.max(0.5,adaptiveScale-0.12);setAdaptiveResolution();adaptiveLowSamples=0;}
   else if(adaptiveHighSamples>=4&&adaptiveScale<1){adaptiveScale=Math.min(1,adaptiveScale+0.05);setAdaptiveResolution();adaptiveHighSamples=0;}
 }
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
@@ -351,8 +352,9 @@ function syncGraphicsButtons(){
   document.querySelectorAll('[data-adaptive]').forEach(x=>x.classList.toggle('on',(x.dataset.adaptive==='on')===adaptiveEnabled));
   document.querySelectorAll('[data-reflections]').forEach(x=>x.classList.toggle('on',(x.dataset.reflections==='on')===reflectionsEnabled));
   $('renderBrightness').value=Math.round(brightness*100);$('renderBrightnessValue').textContent=Math.round(brightness*100)+'%';
+  $('nativeResolution').classList.toggle('on',nativeResolution);$('nativeResolution').textContent=nativeResolution?'NATIVA DEL CELULAR · ACTIVA':'USAR RESOLUCIÓN NATIVA';
   $('fpsToggle').classList.toggle('on',showPerf);
-  const resolution=$('renderResolution');if(resolution){resolution.value=Math.round(manualResolution*100);$('renderResolutionValue').textContent=Math.round(manualResolution*100)+'%';}
+  const resolution=$('renderResolution');if(resolution){resolution.value=Math.round(manualResolution*100);$('renderResolutionValue').textContent=Math.round(manualResolution*100)+'%'+(nativeResolution?' · NATIVA':adaptiveEnabled?' · ADAPTABLE':' · ESCALADA');}
 }
 function applyGraphics(){
   if(!['off','lite','real','good','performance','perf','ultra'].includes(graphicsMode))graphicsMode='lite';
@@ -362,7 +364,7 @@ function applyGraphics(){
   const dynamic=shadowMode==='dynamic';
   renderer.shadowMap.enabled=dynamic;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   adaptiveScale=1;adaptiveLowSamples=adaptiveHighSamples=0;setAdaptiveResolution();
-  renderer.toneMapping=effectsOn?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=brightness*(ultra?1.12:real?1.06:1.0);
   sun.intensity=ultra?1.48:graphicsMode==='real'?1.25:graphicsMode==='good'?1.32:graphicsMode==='lite'?1.12:0.95;
   const shadowSpan=ultra?82:real?112:150;sun.shadow.camera.left=-shadowSpan;sun.shadow.camera.right=shadowSpan;sun.shadow.camera.top=ultra?122:real?160:190;sun.shadow.camera.bottom=ultra?-122:real?-160:-190;sun.shadow.camera.updateProjectionMatrix();sun.shadow.radius=ultra?5:real?4:2;
@@ -558,7 +560,8 @@ for(let i=0;i<snowCount;i++){snowPositions[i*3]=(Math.random()-.5)*190;snowPosit
 const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPositions,3));
 const snowMat=new THREE.PointsMaterial({color:0xf1fbff,size:0.42,transparent:true,opacity:.82,depthWrite:false,sizeAttenuation:true});
 const snowFall=new THREE.Points(snowGeo,snowMat);snowFall.frustumCulled=false;scene.add(snowFall);
-function updateHolidaySnow(dt){const a=snowGeo.attributes.position.array;for(let i=0;i<snowCount;i++){const k=i*3;a[k+1]-=snowDrifts[i]*dt*3.2;a[k]+=Math.sin(performance.now()*.0007+i)*dt*.65;if(a[k+1]<0){a[k+1]=44+Math.random()*10;a[k]=(Math.random()-.5)*190;a[k+2]=(Math.random()-.5)*270;}}snowGeo.attributes.position.needsUpdate=true;}
+let snowStep=0;
+function updateHolidaySnow(dt){if(document.hidden)return;snowStep+=dt;if(snowStep<1/30)return;const elapsed=Math.min(snowStep,.1);snowStep=0;const a=snowGeo.attributes.position.array,phase=performance.now()*.0007;for(let i=0;i<snowCount;i++){const k=i*3;a[k+1]-=snowDrifts[i]*elapsed*3.2;a[k]+=Math.sin(phase+i)*elapsed*.65;if(a[k+1]<0){a[k+1]=44+Math.random()*10;a[k]=(Math.random()-.5)*190;a[k+2]=(Math.random()-.5)*270;}}snowGeo.attributes.position.needsUpdate=true;}
 function makeHolidayDecor(){
  const green=new THREE.MeshStandardMaterial({color:0x17623c,roughness:.9}),deepGreen=new THREE.MeshStandardMaterial({color:0x0f492d,roughness:.9}),snow=new THREE.MeshStandardMaterial({color:0xf3fbff,roughness:.72}),red=new THREE.MeshStandardMaterial({color:0xc72f43,roughness:.5}),gold=new THREE.MeshStandardMaterial({color:0xffcf63,metalness:.25,roughness:.38}),trunk=new THREE.MeshStandardMaterial({color:0x71503b,roughness:.95});
  const add=(geometry,material,x,y,z)=>{const o=new THREE.Mesh(geometry,material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;holidayGroup.add(o);return o;};
@@ -1981,7 +1984,7 @@ function updCam(dt){
   if(cameraShakeEnabled&&cameraShakePower>0.001){const t=performance.now()*0.045,amount=cameraShakePower;camera.position.x+=Math.sin(t)*amount;camera.position.y+=Math.cos(t*1.37)*amount*.65;camera.position.z+=Math.sin(t*.81)*amount;cameraShakePower*=Math.exp(-8*dt);}else cameraShakePower=0;
 }
 camera.position.set(0,30,-60);camera.lookAt(0,0,0);
-try{graphicsMode=localStorage.getItem('ta-gfx')||'lite';shadowMode=localStorage.getItem('ta-shadow')||(['real','ultra'].includes(graphicsMode)?'dynamic':'simple');effectsOn=localStorage.getItem('ta-fx')!=='0';showPerf=localStorage.getItem('ta-fps')==='1';const mr=Number(localStorage.getItem('ta-render-resolution'));if(mr>=0.1&&mr<=1)manualResolution=Math.round(mr*20)/20;adaptiveEnabled=localStorage.getItem('ta-adaptive')!=='0';const rf=localStorage.getItem('ta-reflections');reflectionsEnabled=rf===null?['real','good','ultra'].includes(graphicsMode):rf==='1';const br=Number(localStorage.getItem('ta-brightness'));if(br>=.7&&br<=1.3)brightness=br;}catch(e){}
+try{graphicsMode=localStorage.getItem('ta-gfx')||'lite';shadowMode=localStorage.getItem('ta-shadow')||(['real','ultra'].includes(graphicsMode)?'dynamic':'simple');effectsOn=localStorage.getItem('ta-fx')!=='0';showPerf=localStorage.getItem('ta-fps')==='1';const savedRes=localStorage.getItem('ta-render-resolution'),mr=savedRes===null?1:Number(savedRes);if(mr>=0.1&&mr<=1)manualResolution=Math.round(mr*20)/20;nativeResolution=localStorage.getItem('ta-native-resolution')==='1'||(localStorage.getItem('ta-native-resolution')===null&&mr>=1);adaptiveEnabled=!nativeResolution&&localStorage.getItem('ta-adaptive')!=='0';const rf=localStorage.getItem('ta-reflections');reflectionsEnabled=rf===null?['real','good','ultra'].includes(graphicsMode):rf==='1';const br2=Number(localStorage.getItem('ta-brightness-v2')),br=Number(localStorage.getItem('ta-brightness'));if(br2>=1&&br2<=1.8)brightness=br2;else{brightness=1.2;localStorage.setItem('ta-brightness-v2','1.2');}}catch(e){}
 try{beginnerMode=localStorage.getItem('ta-beginner-mode')==='1';beginnerAsked=localStorage.getItem('ta-beginner-asked')==='1';}catch(e){}applyGraphics();updatePerfVisibility();syncGraphicsButtons();syncBeginnerButtons();syncGarageButtons();updateProfileUI();applyArenaMap(selectedMap);
 showMenu('');
 let last=performance.now();
