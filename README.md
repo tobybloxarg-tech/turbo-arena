@@ -26,7 +26,7 @@ La versión disponible es una compilación de desarrollo; todavía no fue verifi
 - Cuatro mapas: estadio, playa, casa y mesa.
 - Rampas curvas más compactas integradas a la cancha para subir con el auto hacia las paredes.
 - Garaje con autos deportivos originales: carrocerías bajas, ruedas con llantas, paragolpes, parrilla y alerones; colores y estelas de turbo, con progreso por experiencia.
-- Opciones de cámara, sonido y controles, chat y estadísticas de partido.
+- Opciones de cámara, sonido y controles, chat y estadísticas de partido. Repeticiones de gol con cámara dinámica que sigue la jugada y revela el arco.
 - Modo multijugador por red local Wi-Fi, sujeto a pruebas de compatibilidad.
 - Evento navideño con nieve y decoración en mapas y autos.
 

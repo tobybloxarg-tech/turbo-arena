@@ -968,7 +968,7 @@ function fwdOf(c,o){o.set(Math.sin(c.yaw)*Math.cos(c.pitch),-Math.sin(c.pitch),M
 let score=[0,0],timeLeft=180,overtime=false,state='menu',stTimer=0,human=null,playerTeam=0,ballCam=true,muted=false,lastTouch=null;
 let confetti=[];
 let goalKmh=0;
-let replayBuffer=[],replayFrames=[],replayClock=0,replayPos=0,goalReplayPending=false,goalTeam=0;
+let replayBuffer=[],replayFrames=[],replayClock=0,replayPos=0,goalReplayPending=false,goalTeam=0,replayScorer=-1,replayCamSide=1,replayCamLook=new THREE.Vector3(),replayCamReady=false;
 const tv=new THREE.Vector3(),tv2=new THREE.Vector3(),tv3=new THREE.Vector3();
 function spawnPos(c,i,n){
   const s=c.team===0?-1:1;const xs=n===1?[0]:n===2?[-10,10]:[-14,0,14];
@@ -1696,19 +1696,33 @@ function applyReplay(dt){
   ball.p.copy(a.ball).lerp(b.ball,mix);ball.m.position.copy(ball.p);ball.m.quaternion.copy(a.bq).slerp(b.bq,mix);
 }
 function updateReplayCam(dt){
-  const side=goalTeam===0?-1:1;
-  const target=tv3.set(ball.p.x,Math.max(2,ball.p.y),ball.p.z);
-  const want=tv2.set(ball.p.x+side*22,Math.max(12,ball.p.y+18),ball.p.z-side*15);
-  camera.position.lerp(want,1-Math.exp(-2.8*dt));camera.lookAt(target);
+  if(!human)return;
+  const dir=goalTeam===0?1:-1,phase=replayFrames.length>1?Math.max(0,Math.min(1,replayPos/(replayFrames.length-1))):1;
+  const scorer=replayScorer>=0?cars[replayScorer]:null;
+  const actor=scorer&&scorer.g.visible?scorer.p:ball.p;
+  const side=replayCamSide||1;
+  // Cám. televisiva trasera-lateral: mantiene pelota y autor en cuadro, rotando el eje hacia el arco.
+  const closing=Math.max(0,Math.min(1,(phase-0.48)/0.45)),ease=closing*closing*(3-2*closing);
+  const sideOffset=side*(15-6*ease),backOffset=-dir*(22-9*ease),height=8-2.3*ease;
+  const want=tv2.set(Math.max(-W+3,Math.min(W-3,ball.p.x+sideOffset)),Math.min(H-3,height+Math.max(0,ball.p.y-5)*0.22),Math.max(-L+3,Math.min(L-3,ball.p.z+backOffset)));
+  const goalFocus=tv.set(Math.max(-GW*0.62,Math.min(GW*0.62,ball.p.x*0.45)),Math.max(2,Math.min(GH*0.65,ball.p.y*0.55)),dir*(L+GD*0.32));
+  const look=tv3.set(ball.p.x,Math.max(1.8,ball.p.y*0.72+0.6),ball.p.z);
+  look.lerp(goalFocus,ease*0.46);
+  // El jugador que definió entra en el encuadre, sin dejar que la cámara abandone la pelota.
+  if(scorer&&scorer.g.visible){const actorLook=tv.copy(actor);actorLook.y+=1.1;look.lerp(actorLook,0.13);}
+  if(!replayCamReady){camera.position.copy(want);replayCamLook.copy(look);replayCamReady=true;}
+  const blend=1-Math.exp(-(3.4+ease*1.8)*dt);camera.position.lerp(want,blend);replayCamLook.lerp(look,1-Math.exp(-5.2*dt));camera.lookAt(replayCamLook);
+  const targetFov=Math.max(72,Math.min(cameraFov,82));camera.fov+=(targetFov-camera.fov)*(1-Math.exp(-2.5*dt));camera.updateProjectionMatrix();
 }
 function finishGoalSequence(){
+  replayCamReady=false;if(camera.fov!==cameraFov){camera.fov=cameraFov;camera.updateProjectionMatrix();}
   if(cur.training){resetTraining();return;}
   if(!overtime&&timeLeft<=0&&score[0]!==score[1]){end();return;}
   if(overtime){end();return;}
   kickoff();
 }
 function startGoalReplay(){
-  replayPos=0;state='replay';stTimer=replayFrames.length/30;
+  replayPos=0;replayCamReady=false;state='replay';stTimer=replayFrames.length/30;
   const label=goalTeam===0?'AZUL':'NARANJA';msg('REPETICIÓN · GOL DEL '+label,goalTeam===0?'#4a8dff':'#ff9a2e');
 }
 // ---------- flow
@@ -1725,7 +1739,7 @@ function goal(team){
   const goalHeadline=lastTouch&&lastTouch.team!==team?'¡GOL EN CONTRA!':lastTouch?'¡'+scorer+' METIÓ GOL!':'¡GOL DEL '+scoring+'!';
   const kmh=Math.round(ball.v.length()*3.6);goalKmh=kmh;
   replayBuffer.push({cars:cars.map(c=>({p:c.p.clone(),q:c.g.quaternion.clone(),visible:c.g.visible})),ball:ball.p.clone(),bq:ball.m.quaternion.clone()});
-  replayFrames=replayBuffer.slice(-90);replayPos=0;goalReplayPending=replayFrames.length>4;
+  replayFrames=replayBuffer.slice(-90);replayPos=0;replayScorer=lastTouch?cars.indexOf(lastTouch):-1;replayCamSide=replayScorer>=0?(cars[replayScorer].p.x<0?-1:1):(ball.p.x<0?-1:1);replayCamReady=false;goalReplayPending=replayFrames.length>4;
   state='goal';stTimer=2.2;
   msg(goalHeadline+(lastTouch&&lastTouch.team===team?'':'\n'+scorer)+'\n'+kmh+' km/h',team?'#ff9a2e':'#4a8dff');$('msg').classList.add('goal-celebration');
   cars.forEach(c=>{c.dead=0;c.g.visible=true;c.wall=null;c.wallCool=3;c.turtle=false;c.recovering=false;c.cancel=0;c.flip=0;c.fly=3;c.ground=false;c.p.y+=0.6;c.v.x+=(Math.random()-0.5)*26;c.v.z+=(Math.random()-0.5)*26;c.v.y=14+Math.random()*12;c.spin={x:(Math.random()-0.5)*14,z:(Math.random()-0.5)*14};boom(c.p,team?0xff8a1e:0x1e6bff,10);});
@@ -1735,6 +1749,7 @@ function goal(team){
 let showCar=null,menuT=0;
 function buildShow(){if(showCar){removeCar(showCar);}showCar=makeCar(0,true,0,cfg.color,cfg.model);showCar.p.set(0,0.7,0);showCar.g.position.copy(showCar.p);}
 function showMenu(res){
+  replayCamReady=false;if(camera.fov!==cameraFov){camera.fov=cameraFov;camera.updateProjectionMatrix();}
   setChatOpen(false);setStatsOpen(false);$('chatToggle').classList.add('hid');$('statsToggle').classList.add('hid');voteActive=false;matchSearchActive=false;pendingMatch=null;
   if(lanRole&&window.LanBridge)window.LanBridge.stop();lanRole=null;lanGameStarted=false;
   $('rs').classList.add('hid');cars.forEach(c=>removeCar(c));cars.length=0;human=null;state='menu';window.__menu=true;ballCam=true;
